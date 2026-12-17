@@ -1,0 +1,7 @@
+node_modules/
+dist/
+output/
+__pycache__/
+data/normalized.json
+data/data-quality.json
+.DS_Store
