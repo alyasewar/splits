@@ -61,6 +61,26 @@ export function App() {
 
   const src = useMemo<Source | null>(() => (w && data && period ? { w, rows: inPeriod, all: rows, index, found, routes: routesIn(data, period) } : null), [data, period, w, inPeriod, rows, index, found]);
 
+  if (demo === 'cards' && src) {
+    const ids = ['around', 'hours', 'route', 'routes', 'distance', 'energy', 'climb', 'weekday', 'mix', 'heart', 'insight', 'summary'];
+    const picks = ids.map((id) => POSTERS.find((p) => p.id === id)).filter((p): p is Poster => !!p && p.when(src));
+    const story = FORMATS[0];
+    return (
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 14, padding: 16, background: '#0e0e10', minHeight: '100vh', boxSizing: 'border-box', alignContent: 'center' }}>
+        <style>{`.cards-cell canvas{width:100%!important;height:100%!important;display:block}`}</style>
+        {picks.map((item, i) => {
+          const scheme = SCHEMES.find((s) => s.id === item.scheme) ?? SCHEMES[0];
+          const look: Look = { scheme, format: story, shape: 'full', seed: 11 + i * 7, words: true, unit: 0, name: 'Alya', hideEnds: true };
+          return (
+            <div key={item.id} className="cards-cell" style={{ aspectRatio: '9 / 16', borderRadius: 10, overflow: 'hidden' }}>
+              <PosterView poster={item} src={src} look={look} width={540} />
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   if (!data || !w || !src) {
     return (
       <Landing
