@@ -232,9 +232,32 @@ function journal(k: Ctx, area: Box) {
   if (draw.h > 160) t.art(p, draw);
 }
 
-/** Each layout has its own typeface. */
-export function autoFace(_item: Poster, _src: Source, _look: Pick<Look, 'unit'>, layout: LayoutId) {
-  return faceById(LAYOUTS.find((l) => l.id === layout)!.face);
+/** Curated default typeface per poster so the set mixes all 8 display voices. */
+const POSTER_FACE: Record<string, string> = {
+  around: 'allo',
+  day: 'uncut',
+  hours: 'basteleur',
+  route: 'anthony',
+  routes: 'maple',
+  distance: 'backout',
+  energy: 'ribes',
+  climb: 'basteleur',
+  clock: 'maple',
+  weekday: 'feroniapi',
+  mix: 'basteleur',
+  streak: 'anthony',
+  heart: 'backout',
+  sleep: 'allo',
+  steps: 'ribes',
+  ridges: 'feroniapi',
+  longest: 'uncut',
+  insight: 'feroniapi',
+  summary: 'allo',
+};
+
+/** Each card gets its own curated typeface, falling back to the layout default. */
+export function autoFace(item: Poster, _src: Source, _look: Pick<Look, 'unit'>, layout: LayoutId) {
+  return faceById(POSTER_FACE[item.id] ?? LAYOUTS.find((l) => l.id === layout)!.face);
 }
 
 /** Draws a picture to fill the canvas, whatever its pixel size. */
