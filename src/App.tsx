@@ -6,6 +6,7 @@ import { sampleYear } from './lib/sample';
 import { periodsFor, wrap, type Wrap } from './lib/wrap';
 import type { Dataset } from './lib/types';
 import { CARDS, type CardDef } from './cards/Cards';
+import { Year } from './year/Year';
 
 const W = 360, H = 640;
 
@@ -45,7 +46,7 @@ export function App() {
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [periodKey, setPeriodKey] = useState<string | null>(null);
-  const [view, setView] = useState<'story' | 'grid'>('story');
+  const [view, setView] = useState<'year' | 'story' | 'grid'>('year');
 
   const periods = useMemo(() => (data ? periodsFor(data) : []), [data]);
   const period = periods.find((p) => p.key === periodKey) ?? periods[0];
@@ -62,14 +63,14 @@ export function App() {
         setStatus(null);
         return;
       }
-      setData(d); setPeriodKey(null); setView('story');
+      setData(d); setPeriodKey(null); setView('year');
     } catch (e) {
       setError(`That file couldn't be read (${(e as Error).message}).`);
     }
     setStatus(null);
   }, []);
 
-  if (!data || !w) return <Landing onFiles={load} onSample={() => { setData(sampleYear()); setView('story'); }} status={status} error={error} />;
+  if (!data || !w) return <Landing onFiles={load} onSample={() => { setData(sampleYear()); setView('year'); }} status={status} error={error} />;
 
   const controls = (
     <div className="controls">
@@ -77,12 +78,33 @@ export function App() {
         {periods.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
       </select>
       <div className="seg">
+        <button onClick={() => setView('year')}>Year</button>
         <button className={view === 'story' ? 'on' : ''} onClick={() => setView('story')}>Story</button>
         <button className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')}>All cards</button>
       </div>
       <button className="ghost" onClick={() => { setData(null); setPeriodKey(null); }}>Start over</button>
     </div>
   );
+
+  if (view === 'year') {
+    return (
+      <div className="reader">
+        <header className="reader-bar">
+          <span className="logo"><i />splits</span>
+          <nav aria-label="Views">
+            <button aria-current="page">Year</button>
+            <button onClick={() => setView('story')}>Story</button>
+            <button onClick={() => setView('grid')}>Cards to share</button>
+          </nav>
+          <select value={period.key} onChange={(e) => setPeriodKey(e.target.value)} aria-label="Period">
+            {periods.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+          </select>
+          <button className="again" onClick={() => { setData(null); setPeriodKey(null); }}>Open another export</button>
+        </header>
+        <Year key={period.key} data={data} w={w} />
+      </div>
+    );
+  }
 
   return view === 'story'
     ? <Story key={period.key} w={w} cards={cards} controls={controls} onGrid={() => setView('grid')} />
