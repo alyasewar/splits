@@ -10,7 +10,7 @@ import { Day } from './day/Day';
 import { findings } from './lib/insight';
 import { dayRows } from './lib/year';
 import { PosterView } from './share/image';
-import { FACES, FORMATS, POSTERS, type Face, type LayoutId, type Shape, type Source } from './share/posters';
+import { FACES, FORMATS, POSTERS, type Face, type LayoutId, type Source } from './share/posters';
 import { SCHEMES } from './share/shader';
 import { Share } from './share/Share';
 
@@ -106,15 +106,18 @@ function Lock() {
   return <svg viewBox="0 0 16 16" className="ico"><rect x="3" y="7" width="10" height="7" rx="2" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg>;
 }
 
-const WALL: Array<{ id: string; num: string; label: string; meta: string; scheme: string; layout: LayoutId; shape: Shape; face: string }> = [
-  { id: 'around', num: '01', label: 'All round', meta: 'Dial · Ember', scheme: 'ember', layout: 'dial', shape: 'arch', face: 'uncut' },
-  { id: 'route', num: '02', label: 'GPS route', meta: 'Poster · Aurora', scheme: 'aurora', layout: 'poster', shape: 'full', face: 'basteleur' },
-  { id: 'day', num: '03', label: 'This day', meta: 'Dial · Deep water', scheme: 'water', layout: 'dial', shape: 'dip', face: 'allo' },
-  { id: 'insight', num: '04', label: 'Journal', meta: 'Editorial · Paper', scheme: 'paper', layout: 'journal', shape: 'rounded', face: 'feroniapi' },
+const SHOWCASE: Array<{ id: string; label: string; scheme: string; layout: LayoutId; face: string }> = [
+  { id: 'around', label: 'All round', scheme: 'ember', layout: 'dial', face: 'uncut' },
+  { id: 'route', label: 'GPS route', scheme: 'aurora', layout: 'poster', face: 'basteleur' },
+  { id: 'day', label: 'This day', scheme: 'water', layout: 'dial', face: 'allo' },
+  { id: 'insight', label: 'Journal', scheme: 'paper', layout: 'journal', face: 'feroniapi' },
 ];
 
 function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) => void; onSample: (posterId?: string) => void; status: string | null; error: string | null }) {
   const [over, setOver] = useState(false);
+  const [active, setActive] = useState(0);
+  const [dragX, setDragX] = useState(0);
+  const swipeStart = useRef<{ id: number; x: number } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const src = useMemo<Source>(() => {
     const d = sampleYear(), p = periodsFor(d)[0], all = allDays(d), rows = dayRows(d, p);
@@ -122,6 +125,32 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
   }, []);
 
   const pickFace = (id: string): Face | undefined => FACES.find((f) => f.id === id);
+  const step = (dir: number) => setActive((n) => (n + dir + SHOWCASE.length) % SHOWCASE.length);
+  const prevIdx = (active + SHOWCASE.length - 1) % SHOWCASE.length;
+  const nextIdx = (active + 1) % SHOWCASE.length;
+  const deck = [
+    { idx: prevIdx, slot: 'left' as const },
+    { idx: nextIdx, slot: 'right' as const },
+    { idx: active, slot: 'front' as const },
+  ];
+
+  const onDeckDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button.left, button.right')) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    swipeStart.current = { id: e.pointerId, x: e.clientX };
+  };
+  const onDeckMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!swipeStart.current || swipeStart.current.id !== e.pointerId) return;
+    setDragX(Math.max(-140, Math.min(140, e.clientX - swipeStart.current.x)));
+  };
+  const onDeckUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!swipeStart.current || swipeStart.current.id !== e.pointerId) return;
+    const dx = e.clientX - swipeStart.current.x;
+    swipeStart.current = null;
+    setDragX(0);
+    if (dx < -45) step(1);
+    else if (dx > 45) step(-1);
+  };
 
   return (
     <div
@@ -130,98 +159,105 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
       onDragLeave={(e) => { if (e.currentTarget === e.target) setOver(false); }}
       onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) onFiles([...e.dataTransfer.files]); }}
     >
-      <header className="bar">
-        <span className="logo"><i />splits</span>
-        <span className="badge"><Lock />100% local</span>
-        <button className="bar-sample" onClick={() => onSample()}>Sample year →</button>
-      </header>
+      <div className="stage-wrap">
+        <div className="stage-glow" aria-hidden />
+        <header className="bar">
+          <span className="logo"><i />splits</span>
+          <span className="badge"><Lock />100% local</span>
+          <button className="bar-sample" onClick={() => onSample()}>Sample year →</button>
+        </header>
 
-      <main className="hero">
-        <div className="hero-top">
-          <div className="hero-title">
+        <main className="hero">
+          <section className="hero-copy">
             <h1>
               Your year,<br />
               drawn from<br />
-              your watch.
+              <em>your watch.</em>
             </h1>
             <p className="sub">
-              Drop a Garmin ZIP, CSV, or GPX. Read every day on a 24-hour face, see what actually moves your sleep and pace, and print any of it as a poster.
+              Drop a Garmin ZIP, CSV, or GPX. Read every day on a 24-hour dial, see what shifts your sleep and pace, and export studio posters from your own numbers.
             </p>
-          </div>
 
-          <aside className="bib" aria-label="Load Garmin export">
-            <div className="bib-head">
-              <span>INPUT</span>
-              <span>ZIP · CSV · GPX</span>
-            </div>
-            <div
-              className={`drop${over ? ' over' : ''}`}
-              onClick={() => input.current?.click()}
-              role="button" tabIndex={0}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') input.current?.click(); }}
-            >
-              <input ref={input} type="file" multiple accept=".zip,.json,.csv,.gpx,.tcx" hidden onChange={(e) => onFiles([...(e.target.files ?? [])])} />
-              <div className="drop-ico" aria-hidden>
-                <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>
+            <div className="hero-actions">
+              <div
+                className={`drop${over ? ' over' : ''}`}
+                onClick={() => input.current?.click()}
+                role="button" tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') input.current?.click(); }}
+              >
+                <input ref={input} type="file" multiple accept=".zip,.json,.csv,.gpx,.tcx" hidden onChange={(e) => onFiles([...(e.target.files ?? [])])} />
+                <div className="drop-ico" aria-hidden>
+                  <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>
+                </div>
+                <div className="drop-text">
+                  <b>{status ?? 'Drop your Garmin export'}</b>
+                  <span>ZIP, Activities CSV, or GPX — or click to choose</span>
+                </div>
               </div>
-              <div className="drop-text">
-                <b>{status ?? 'Drop your export'}</b>
-                <span>or click to pick files from your device</span>
+
+              <div className="sample-row">
+                <button className="sample-cta" onClick={() => onSample()}>Open live sample year →</button>
+                <span className="sample-hint">354 sessions · 12 months</span>
               </div>
             </div>
             {error && <p className="error">{error}</p>}
-            <button className="sample-cta" onClick={() => onSample()}>
-              <span>Explore live sample year</span>
-              <i>→</i>
-            </button>
-          </aside>
-        </div>
+          </section>
 
-        <section className="wall" aria-label="Sample poster prints">
-          <div className="wall-bar">
-            <span>LIVE PRINTS FROM SAMPLE DATA</span>
-            <span>CLICK ANY PRINT TO CUSTOMISE</span>
-          </div>
-          <div className="wall-grid">
-            {WALL.map((c, idx) => {
-              const poster = POSTERS.find((p) => p.id === c.id)!;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`print p${idx}`}
-                  onClick={() => onSample(c.id)}
-                  aria-label={`Open ${c.label} poster in Share Studio`}
-                >
-                  <span className="print-sheet">
+          <section className="showcase" aria-label="Swipeable poster deck">
+            <div
+              className={`deck${dragX ? ' swiping' : ''}`}
+              onPointerDown={onDeckDown}
+              onPointerMove={onDeckMove}
+              onPointerUp={onDeckUp}
+              onPointerCancel={onDeckUp}
+              style={{ '--dx': `${dragX}px`, '--rot': `${dragX * 0.055}deg` } as React.CSSProperties}
+            >
+              {deck.map(({ idx, slot }) => {
+                const c = SHOWCASE[idx];
+                const poster = POSTERS.find((p) => p.id === c.id)!;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`deck-card ${slot}`}
+                    onClick={() => { if (slot !== 'front') setActive(idx); }}
+                    aria-label={slot === 'front' ? `${c.label} poster — swipe to switch` : `Switch to ${c.label} poster`}
+                    aria-pressed={slot === 'front'}
+                  >
                     <PosterView
                       poster={poster}
                       src={src}
                       look={{
                         scheme: SCHEMES.find((x) => x.id === c.scheme)!,
                         format: FORMATS[0],
-                        shape: c.shape,
+                        shape: 'full',
                         seed: idx + 1,
                         words: true,
                         unit: 0,
                         layout: c.layout,
                         face: pickFace(c.face),
                       }}
-                      width={280}
-                      live={idx === 0}
+                      width={slot === 'front' ? 296 : 256}
+                      live={slot === 'front'}
                     />
-                  </span>
-                  <span className="print-cap">
-                    <em>{c.num}</em>
-                    <b>{c.label}</b>
-                    <small>{c.meta}</small>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      </main>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="deck-nav">
+              <button className="deck-arrow" onClick={() => step(-1)} aria-label="Previous card">←</button>
+              <div className="deck-tabs" role="tablist" aria-label="Preview styles">
+                {SHOWCASE.map((c, i) => (
+                  <button key={c.id} role="tab" aria-selected={active === i} onClick={() => setActive(i)}>
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              <button className="deck-arrow" onClick={() => step(1)} aria-label="Next card">→</button>
+            </div>
+          </section>
+        </main>
+      </div>
 
       <section className="features">
         <div className="features-head">
