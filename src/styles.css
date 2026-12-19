@@ -3,7 +3,7 @@
   --ink-2: #55565c;
   --paper: #f4f1ea;
   --display: 'Uncut Sans', system-ui, sans-serif;
-  --tall: 'A000', ui-monospace, monospace;
+  --tall: 'Uncut Sans', system-ui, sans-serif;
   font-family: var(--display);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
@@ -32,7 +32,7 @@ button { cursor: pointer; }
 .landing { max-width: 1240px; margin: 0 auto; }
 .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; align-items: center; padding: 40px 28px 70px; min-height: calc(100vh - 80px); }
 .kicker { font-size: 18px; font-weight: 600; margin: 0 0 18px; }
-.hero h1 { font: 400 clamp(46px, 5.9vw, 86px)/1.04 var(--tall); margin: 0; letter-spacing: -0.02em; }
+.hero h1 { font: 700 clamp(46px, 5.9vw, 86px)/1.02 var(--tall); margin: 0; letter-spacing: -0.035em; }
 .hero h1 em { font-style: normal; color: #d8400f; }
 .sub { font-size: 18px; line-height: 1.5; color: var(--ink-2); max-width: 520px; margin: 24px 0 30px; }
 .drop {
@@ -58,7 +58,7 @@ button { cursor: pointer; }
 
 .how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; padding: 0 28px 40px; }
 .how > div { border-top: 2px solid var(--ink); padding: 18px 12px 26px 0; }
-.how .num { font: 400 44px/1 var(--tall); color: #d8400f; }
+.how .num { font: 700 44px/1 var(--tall); letter-spacing: -0.03em; color: #d8400f; }
 .how h3 { font-size: 23px; letter-spacing: -0.02em; margin: 6px 0 8px; }
 .how p { margin: 0; font-size: 17px; line-height: 1.55; color: var(--ink-2); }
 .foot { padding: 20px 28px 40px; font-size: 15px; line-height: 1.5; color: var(--ink-2); }

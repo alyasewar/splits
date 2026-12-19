@@ -1,10 +1,17 @@
-The typefaces in this folder are licensed under the SIL Open Font License,
-Version 1.1: https://openfontlicense.org/open-font-license-official-text/
-They are unmodified apart from being packed as WOFF2.
+The typefaces in this directory are licensed under the SIL Open Font
+License, Version 1.1 (https://openfontlicense.org), or dual-licensed
+under GPL with font exception and SIL OFL:
 
-0xA000 Bold and 0xA000 Dots   Copyright (c) 2013 Øyvind Kolås
-Gulax                         Copyright (c) 2013 Morgan Gilbert, with Reserved Font Name GULAX
-BackOut                       Created by Frank Adebiaye, edited by Ariel Martín Pérez
-Lineal                        Copyright (c) 2010-2023 Frank Adebiaye
-Terminal Grotesque            Copyright (c) 2011 Raphaël Bastide, with Reserved Font Name Terminal Grotesque
-Uncut Sans                    Copyright 2021 Kasper Nordkvist
+Uncut Sans    Copyright 2021 Kasper Nordkvist (SIL OFL 1.1)
+Ribes         Copyright 2023 Collletttivo & Luigi Gorlero (SIL OFL 1.1)
+Allo          Copyright 2026 Josh Puckett, portions The Inter Project Authors (SIL OFL 1.1)
+Maple Mono    Copyright 2022 The Maple Mono Project Authors (SIL OFL 1.1)
+Basteleur     Keussel Studio / Velvetyne Type Foundry (SIL OFL 1.1)
+Feroniapi     Copyright 2009 Peter Wiegel, 2023 Julienne Richard (GPL w/ font exception & OFL)
+BackOut       Frank Adebiaye, edited by Ariel Martín Pérez / Velvetyne (SIL OFL 1.1)
+Anthony       Copyright 2020 Sun Young Oh / Velvetyne Type Foundry (SIL OFL 1.1)
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the conditions of the SIL Open Font License 1.1.

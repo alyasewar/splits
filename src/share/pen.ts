@@ -2,18 +2,20 @@
 import type { Scheme } from './shader';
 
 export type Box = { x: number; y: number; w: number; h: number };
-export type Face = { id: string; name: string; css: string };
+export type Face = { id: string; name: string; css: string; weight?: number; style?: 'italic'; track?: string };
 export const FACES: Face[] = [
-  { id: 'watch', name: 'Watch', css: `'A000', monospace` },
-  { id: 'backout', name: 'Backward', css: `'BackOut', sans-serif` },
-  { id: 'gulax', name: 'Gulax', css: `'Gulax', sans-serif` },
-  { id: 'lineal', name: 'Round', css: `'Lineal', sans-serif` },
-  { id: 'pixel', name: 'Pixel', css: `'Terminal Grotesque', monospace` },
-  { id: 'dots', name: 'Dots', css: `'A000 Dots', 'A000', monospace` },
+  { id: 'uncut', name: 'Pro', css: `'Uncut Sans', system-ui, sans-serif`, weight: 700 },
+  { id: 'ribes', name: 'Grotesque', css: `'Ribes', sans-serif`, weight: 400 },
+  { id: 'allo', name: 'Rounded', css: `'Allo Round', sans-serif`, weight: 650, track: '0.02em' },
+  { id: 'maple', name: 'Mono', css: `'Maple Mono', ui-monospace, monospace`, weight: 600 },
+  { id: 'basteleur', name: 'Bold', css: `'Basteleur', serif`, weight: 400 },
+  { id: 'feroniapi', name: 'Editorial', css: `'Feroniapi', serif`, weight: 400, style: 'italic' },
+  { id: 'backout', name: 'BackOut', css: `'BackOut', sans-serif`, weight: 400 },
+  { id: 'anthony', name: 'Anthony', css: `'Anthony', sans-serif`, weight: 400 },
 ];
 const SANS = `'Uncut Sans', system-ui, sans-serif`;
-export const faceById = (id: string) => FACES.find((f) => f.id === id)!;
-export const fontsReady = () => Promise.all([...FACES.map((f) => document.fonts.load(`600 40px ${f.css}`)), document.fonts.load(`500 40px ${SANS}`), document.fonts.load(`700 40px ${SANS}`)]);
+export const faceById = (id: string) => FACES.find((f) => f.id === id) ?? FACES[0];
+export const fontsReady = () => Promise.all([...FACES.map((f) => document.fonts.load(`${f.style ? `${f.style} ` : ''}${f.weight ?? 600} 40px ${f.css}`)), document.fonts.load(`500 40px ${SANS}`), document.fonts.load(`700 40px ${SANS}`)]);
 
 const TAU = Math.PI * 2;
 export const polar = (x: number, y: number, r: number, turn: number): [number, number] => [x + r * Math.sin(turn * TAU), y - r * Math.cos(turn * TAU)];
@@ -22,8 +24,8 @@ export class Pen {
   constructor(public c: CanvasRenderingContext2D, public s: Scheme, public face: Face) {}
   get dark() { return this.s.kind === 'glow' || this.s.kind === 'flow'; }
   /** Text weight for sentences and labels. */
-  font(size: number, weight = 600) { this.c.font = `${weight} ${size}px ${SANS}`; }
-  big(size: number, face = this.face) { this.c.font = `600 ${size}px ${face.css}`; }
+  font(size: number, weight = 600) { if ('letterSpacing' in this.c) this.c.letterSpacing = '0px'; this.c.font = `${weight} ${size}px ${SANS}`; }
+  big(size: number, face = this.face) { if ('letterSpacing' in this.c) this.c.letterSpacing = face.track ?? '0px'; this.c.font = `${face.style ? `${face.style} ` : ''}${face.weight ?? 600} ${size}px ${face.css}`; }
   text(t: string, x: number, y: number, align: CanvasTextAlign = 'left', color = this.s.ink, alpha = 1) { const c = this.c; c.save(); c.globalAlpha *= alpha; c.fillStyle = color; c.textAlign = align; c.fillText(t, x, y); c.restore(); }
   width(t: string) { return this.c.measureText(t).width; }
   /** Size and cap height at which a display word fills a box. */
