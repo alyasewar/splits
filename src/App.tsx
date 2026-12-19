@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { readFiles } from './lib/ingest';
 import { sampleYear } from './lib/sample';
-import { periodsFor, wrap } from './lib/wrap';
+import { periodsFor, wrap, type Period } from './lib/wrap';
+import { joinRoutes, parseRoute } from './lib/gpx';
 import { allDays } from './lib/day';
-import type { Dataset } from './lib/types';
+import type { Dataset, Route } from './lib/types';
 import { Year } from './year/Year';
 import { Day } from './day/Day';
 import { findings } from './lib/insight';
@@ -12,6 +13,9 @@ import { PosterView } from './share/image';
 import { FORMATS, POSTERS, type Source } from './share/posters';
 import { SCHEMES } from './share/shader';
 import { Share } from './share/Share';
+
+/** The routes of a period, longest first. Ones without a date belong to every period. */
+const routesIn = (d: Dataset, p: Period): Route[] => d.routes.filter((r) => r.start === undefined || (r.start >= p.from && r.start <= p.to)).sort((a, b) => b.distanceM - a.distanceM);
 
 export function App() {
   const [data, setData] = useState<Dataset | null>(null);
@@ -47,7 +51,14 @@ export function App() {
     setStatus(null);
   }, []);
 
-  const src = useMemo<Source | null>(() => (w ? { w, rows: inPeriod, all: rows, index, found } : null), [w, inPeriod, rows, index, found]);
+  /** GPX or TCX files added later. Returns how many could be read. */
+  const addRoutes = async (files: File[]) => {
+    const read = (await Promise.all(files.map(async (f) => parseRoute(await f.text(), f.name)))).filter((r): r is Route => !!r);
+    if (read.length && data) setData({ ...data, sample: data.sample, routes: [...(data.sample ? [] : data.routes), ...read], activities: data.sample ? data.activities : joinRoutes(data.activities, read) });
+    return read.length;
+  };
+
+  const src = useMemo<Source | null>(() => (w && data && period ? { w, rows: inPeriod, all: rows, index, found, routes: routesIn(data, period) } : null), [data, period, w, inPeriod, rows, index, found]);
 
   if (!data || !w || !src) return <Landing onFiles={load} onSample={() => { setData(sampleYear()); setView('day'); setDayIndex(null); }} status={status} error={error} />;
 
@@ -69,7 +80,7 @@ export function App() {
       {view === 'day'
         ? <Day rows={rows} index={index} onIndex={setDayIndex} />
         : <Year key={period.key} found={found} data={data} w={w} onDay={(date) => { const i = rows.findIndex((r) => r.date === date); if (i >= 0) { setDayIndex(i); setView('day'); window.scrollTo(0, 0); } }} />}
-      {sharing && <Share src={src} first={view === 'day' ? 'day' : 'hours'} onClose={() => setSharing(false)} />}
+      {sharing && <Share src={src} first={view === 'day' ? 'day' : 'around'} onRoutes={addRoutes} onClose={() => setSharing(false)} />}
     </div>
   );
 }
@@ -83,8 +94,8 @@ function Lock() {
 function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) => void; onSample: () => void; status: string | null; error: string | null }) {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const src = useMemo<Source>(() => { const d = sampleYear(), p = periodsFor(d)[0], all = allDays(d), rows = dayRows(d, p); return { w: wrap(d, p), rows, all, index: Math.max(0, all.map((r) => r.acts.length > 1 && r.sleepH !== undefined).lastIndexOf(true)), found: findings(rows) }; }, []);
-  const fan = [['energy', 'riso'], ['clock', 'ember'], ['heart', 'water']] as const;
+  const src = useMemo<Source>(() => { const d = sampleYear(), p = periodsFor(d)[0], all = allDays(d), rows = dayRows(d, p); return { w: wrap(d, p), rows, all, index: Math.max(0, all.map((r) => r.acts.length > 1 && r.sleepH !== undefined).lastIndexOf(true)), found: findings(rows), routes: routesIn(d, p) }; }, []);
+  const fan = [['distance', 'lime'], ['around', 'ember'], ['route', 'aurora']] as const;
   return (
     <div className="landing">
       <header className="bar">
@@ -107,11 +118,11 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
             role="button" tabIndex={0}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') input.current?.click(); }}
           >
-            <input ref={input} type="file" multiple accept=".zip,.json,.csv" hidden onChange={(e) => onFiles([...(e.target.files ?? [])])} />
+            <input ref={input} type="file" multiple accept=".zip,.json,.csv,.gpx,.tcx" hidden onChange={(e) => onFiles([...(e.target.files ?? [])])} />
             <div className="drop-ico" aria-hidden><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg></div>
             <div>
               <b>{status ?? 'Drop your export here'}</b>
-              <span>ZIP from “Export your data”, or an Activities CSV. Or click to choose.</span>
+              <span>ZIP from “Export your data”, an Activities CSV, or GPX files for maps. Or click to choose.</span>
             </div>
           </div>
           {error && <p className="error">{error}</p>}
@@ -129,7 +140,7 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
         <div>
           <span className="num">01</span>
           <h3>Ask Garmin for your data</h3>
-          <p>Sign in to your Garmin account, open <b>Data Management → Export Your Data</b> and request the export. Garmin emails a link to a ZIP, which can take a few days. For something quicker, open <b>Activities</b> in Garmin Connect on the web and use <b>Export CSV</b>. That gives activities only.</p>
+          <p>Sign in to your Garmin account, open <b>Data Management → Export Your Data</b> and request the export. Garmin emails a link to a ZIP, which can take a few days. For something quicker, open <b>Activities</b> in Garmin Connect on the web and use <b>Export CSV</b>. That gives activities only. To draw a route, open the activity and choose <b>Export to GPX</b>.</p>
         </div>
         <div>
           <span className="num">02</span>
@@ -139,7 +150,7 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
         <div>
           <span className="num">03</span>
           <h3>Share what you like</h3>
-          <p>Go through it day by day, or a year at a time. The Share button turns a day or a year into an image, in four sizes and eleven colour and paper styles. Close the tab and it's all gone.</p>
+          <p>Go through it day by day, or a year at a time. The Share button turns a day or a year into an image, laid out as a dial, a poster, tiles or a journal page, in four sizes and eleven colour and paper styles. Close the tab and it's all gone.</p>
         </div>
       </section>
       <footer className="foot">Not made by or affiliated with Garmin. Calories, heart rate and sleep figures are your device's estimates. Nothing here is medical advice.</footer>

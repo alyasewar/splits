@@ -18,7 +18,7 @@
 .hr { fill: #8b8b92; font-size: 15px; font-weight: 500; }
 .hr.main { fill: #fff; font-size: 20px; font-weight: 600; }
 .on-arc { fill: #17102e; font-size: 14px; font-weight: 650; }
-.mid { fill: #fff; font: 400 92px/1 var(--tall); }
+.mid { fill: #fff; font: 400 68px/1 var(--tall); }
 .mid-sub { fill: #c9c9cf; font-size: 17px; font-weight: 500; }
 .mid-heart { fill: #ff7478; font-size: 21px; font-weight: 600; }
 
@@ -27,7 +27,7 @@
 .step button:not(:disabled):hover { background: var(--ink); color: #fff; }
 .step button:disabled { opacity: 0.4; cursor: default; }
 .step span { margin-left: 8px; }
-.told h1 { font: 400 clamp(84px, 10vw, 150px)/0.86 var(--tall); text-transform: uppercase; margin-top: 14px; }
+.told h1 { font: 400 clamp(44px, 5.6vw, 82px)/1.04 var(--tall); letter-spacing: -0.02em; margin-top: 14px; }
 .sentence { font-size: 22px; line-height: 1.35; letter-spacing: -0.015em; max-width: 30em; margin-top: 16px !important; text-wrap: pretty; }
 .did { margin-top: 24px !important; display: grid; gap: 10px; }
 .did li { display: grid; grid-template-columns: 14px auto 1fr; gap: 0 12px; align-items: baseline; }
@@ -36,7 +36,7 @@
 .key { display: flex; flex-wrap: wrap; gap: 16px 34px; margin-top: 30px !important; }
 .key li { border-top: 6px solid var(--c); padding-top: 8px; min-width: 112px; }
 .key span, .key small { display: block; font-size: 16px; color: var(--ink-2); }
-.key b { display: block; font: 400 46px/0.95 var(--tall); margin: 4px 0 2px; }
+.key b { display: block; font: 400 30px/1.1 var(--tall); margin: 4px 0 2px; }
 
 .today { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 64px; padding: 34px 40px 36px; margin-bottom: 60px; color: #fff; background: #0f3d33; }
 .today.steady { background: #6b3c05; } .today.easy { background: #7a1a22; }
@@ -54,7 +54,7 @@
 .stages { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 12px; }
 .stages span { white-space: nowrap; }
 .f-name { font-size: 16px; font-weight: 600; }
-.f-val { fill: #fff; font: 400 62px/1 var(--tall); }
+.f-val { fill: #fff; font: 400 37px/1 var(--tall); }
 .f-val.long { font-size: 54px; }
 .f-unit, .f-end { fill: #a3a3ab; font-size: 14.500px; }
 .f-day { fill: #c9c9cf; font-size: 14px; font-weight: 600; }
@@ -74,7 +74,7 @@
 .wk b.hit::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #00a888; margin-right: 7px; vertical-align: 1px; }
 .week-lines { display: grid; gap: 20px; margin-top: 24px !important; }
 .week-lines li { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: baseline; }
-.week-lines b { font: 400 36px/1 var(--tall); font-variant-numeric: tabular-nums; }
+.week-lines b { font: 400 25px/1 var(--tall); font-variant-numeric: tabular-nums; }
 .track { grid-column: 1 / -1; position: relative; height: 12px; border-radius: 6px; background: #ededea; }
 .track i { display: block; height: 100%; border-radius: 6px; }
 .track u { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--ink); }

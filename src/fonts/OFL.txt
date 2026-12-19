@@ -1,0 +1,10 @@
+The typefaces in this folder are licensed under the SIL Open Font License,
+Version 1.1: https://openfontlicense.org/open-font-license-official-text/
+They are unmodified apart from being packed as WOFF2.
+
+0xA000 Bold and 0xA000 Dots   Copyright (c) 2013 Øyvind Kolås
+Gulax                         Copyright (c) 2013 Morgan Gilbert, with Reserved Font Name GULAX
+BackOut                       Created by Frank Adebiaye, edited by Ariel Martín Pérez
+Lineal                        Copyright (c) 2010-2023 Frank Adebiaye
+Terminal Grotesque            Copyright (c) 2011 Raphaël Bastide, with Reserved Font Name Terminal Grotesque
+Uncut Sans                    Copyright 2021 Kasper Nordkvist

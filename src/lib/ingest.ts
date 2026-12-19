@@ -3,13 +3,15 @@
 // - the full account export ("Export your data"), a ZIP whose DI_CONNECT
 //   folder holds summarizedActivities, sleepData and UDS daily summary JSON;
 // - the Activities list exported as CSV from Garmin Connect;
+// - GPX or TCX files, one per activity, for where you went;
 // - loose JSON or CSV files with similar fields.
 //
 // Field names and units vary between export versions, so the readers look
 // for several spellings and pick units by what makes physical sense.
 
 import { unzipSync, strFromU8 } from 'fflate';
-import type { Activity, Dataset, Day, Sleep, Sport } from './types';
+import { joinRoutes, parseRoute } from './gpx';
+import type { Activity, Dataset, Day, Route, Sleep, Sport } from './types';
 
 type Row = Record<string, unknown>;
 
@@ -242,10 +244,12 @@ export function fromTexts(files: Loose[]): Dataset {
   const raws: RawActivity[] = [];
   const dayRows: Row[] = [];
   const sleepRows: Row[] = [];
+  const routes: Route[] = [];
   let milesHint = false;
 
   for (const f of files) {
     const lower = f.name.toLowerCase();
+    if (/\.(gpx|tcx)$/.test(lower)) { const r = parseRoute(f.text, f.name); if (r) routes.push(r); continue; }
     if (lower.endsWith('.csv')) {
       const rows = parseCsv(f.text);
       if (rows.length && Object.keys(rows[0]).some((k) => /mi\b|miles/i.test(k))) milesHint = true;
@@ -267,7 +271,7 @@ export function fromTexts(files: Loose[]): Dataset {
     }
   }
 
-  const activities = settleActivities(raws, milesHint);
+  const activities = joinRoutes(settleActivities(raws, milesHint), routes);
 
   // Time-zone offset, from activities that carry both local and GMT starts;
   // sleep is often stored in GMT only.
@@ -289,13 +293,14 @@ export function fromTexts(files: Loose[]): Dataset {
     activities,
     days: [...dayMap.values()].sort((a, b) => a.date.localeCompare(b.date)),
     sleeps: [...sleepMap.values()].sort((a, b) => a.start - b.start),
+    routes,
     files: files.map((f) => f.name),
   };
 }
 
-const WANTED = /\.(json|csv)$/i;
+const WANTED = /\.(json|csv|gpx|tcx)$/i;
 
-/** Read dropped files: ZIPs are opened in memory, keeping only JSON and CSV. */
+/** Read dropped files: ZIPs are opened in memory, keeping only the kinds listed above. */
 export async function readFiles(list: File[], onProgress?: (msg: string) => void): Promise<Dataset> {
   const texts: Loose[] = [];
   for (const file of list) {
@@ -304,7 +309,7 @@ export async function readFiles(list: File[], onProgress?: (msg: string) => void
       const buf = new Uint8Array(await file.arrayBuffer());
       const entries = unzipSync(buf, {
         filter: (f) => WANTED.test(f.name) && !/__MACOSX/.test(f.name)
-          && /(summarizedactivities|sleep|uds|activit|wellness|aggregator)/i.test(f.name) && f.originalSize < 200e6,
+          && (/\.(gpx|tcx)$/i.test(f.name) || /(summarizedactivities|sleep|uds|activit|wellness|aggregator)/i.test(f.name)) && f.originalSize < 200e6,
       });
       for (const [name, data] of Object.entries(entries)) texts.push({ name: name.split('/').pop() ?? name, text: strFromU8(data) });
     } else if (WANTED.test(file.name)) {

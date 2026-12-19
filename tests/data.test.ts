@@ -7,6 +7,8 @@ import type { Activity } from '../src/lib/types';
 import { findings, loadBefore, readingFor } from '../src/lib/insight';
 import type { DayRow } from '../src/lib/year';
 import { POSTERS } from '../src/share/posters';
+import { joinRoutes, parseRoute, trimEnds } from '../src/lib/gpx';
+import { apart, reach } from '../src/share/art';
 import { allDays, clockAngle, streakAt, usualBefore, weekOf } from '../src/lib/day';
 import { arc } from '../src/day/Dials';
 
@@ -151,9 +153,42 @@ describe('insights', () => {
 describe('posters', () => {
   it('have words for every picture that applies to the sample year', () => {
     const d = sampleYear(), p = periodsFor(d)[0], all = allDays(d), inside = dayRows(d, p);
-    const src = { w: wrap(d, p), rows: inside, all, index: all.length - 1, found: findings(inside) };
+    const src = { w: wrap(d, p), rows: inside, all, index: all.length - 1, found: findings(inside), routes: d.routes };
     const on = POSTERS.filter((x) => x.when(src));
     expect(on.length).toBeGreaterThan(12);
-    for (const x of on) for (let u = 0; u < (x.units?.length ?? 1); u++) { const t = x.make(src, u); expect(`${t.label}|${t.big}|${t.say}`).not.toMatch(/NaN|undefined|Infinity|\|\|/); }
+    for (const x of on) for (let u = 0; u < (x.units?.length ?? 1); u++) { const t = x.make(src, u); expect([t.label, t.big, t.say, t.story, ...t.stats.flat()].join('|')).not.toMatch(/NaN|undefined|Infinity|\|\|/); }
+  });
+});
+
+describe('routes', () => {
+  const gpx = (pts: string) => `<?xml version="1.0"?><gpx><metadata><time>2026-03-01T05:00:00Z</time></metadata><trk><name>Creek &amp; back</name><type>running</type><trkseg>${pts}</trkseg></trk></gpx>`;
+  const line = Array.from({ length: 11 }, (_, i) => `<trkpt lat="${25 + i * 0.001}" lon="55.3"><ele>${i < 6 ? i * 10 : 100 - i * 10}</ele><time>2026-03-01T06:${String(i).padStart(2, '0')}:00Z</time></trkpt>`).join('');
+
+  it('reads distance, climbing and time from a GPX file', () => {
+    const r = parseRoute(gpx(line), 'a.gpx')!;
+    expect([r.sport, r.name]).toEqual(['run', 'Creek & back']);
+    expect(r.distanceM).toBeCloseTo(1112, 0);
+    expect([r.ascentM, r.highM, r.durationS]).toEqual([50, 50, 600]);
+  });
+  it('reads a TCX file, and points with their attributes the other way round', () => {
+    const tcx = `<TrainingCenterDatabase><Activities><Activity Sport="Biking"><Lap><Track>${[0, 1].map((i) => `<Trackpoint><Time>2026-03-01T06:0${i}:00Z</Time><Position><LatitudeDegrees>${25 + i * 0.01}</LatitudeDegrees><LongitudeDegrees>55</LongitudeDegrees></Position></Trackpoint>`).join('')}</Track></Lap></Activity></Activities></TrainingCenterDatabase>`;
+    expect(parseRoute(tcx)).toMatchObject({ sport: 'ride', durationS: 60 });
+    expect(parseRoute('<gpx><trk><trkseg><trkpt lon="1" lat="2"/><trkpt lon="1" lat="3"/></trkseg></trk></gpx>')!.points.map((p) => p[0])).toEqual([2, 3]);
+    expect(parseRoute('<gpx></gpx>')).toBeNull();
+  });
+  it('cuts both ends off, so neither the first nor the last point is shown', () => {
+    const { points } = parseRoute(gpx(line))!, cut = trimEnds(points, 200);
+    expect(cut[0][0]).toBeGreaterThan(points[0][0] + 0.0015);
+    expect(cut.at(-1)![0]).toBeLessThan(points.at(-1)![0] - 0.0015);
+  });
+  it('adds a route that has no session yet, and leaves one that does alone', () => {
+    const r = parseRoute(gpx(line))!;
+    expect(joinRoutes([], [r])).toHaveLength(1);
+    expect(joinRoutes([{ ...run('2026-03-01', 1.1, 10), start: r.start! + 4 * 3600000 }], [r])).toHaveLength(1);
+  });
+  it('measures the way between two cities', () => {
+    expect(apart('Dubai', 'London')).toBeGreaterThan(5400); expect(apart('Dubai', 'London')).toBeLessThan(5550);
+    expect(reach('Dubai', 60).part).toBeLessThan(1);
+    for (const km of [300, 3403, 12000]) { const { d, part } = reach('Dubai', km); expect(part).toBe(1); expect(d).toBeLessThanOrEqual(km); }
   });
 });

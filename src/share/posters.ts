@@ -1,15 +1,19 @@
-// The pictures. Each one is a label, a very large number, a sentence and one
-// piece of art, laid out for any of the four sizes and drawn on a canvas.
+// The pictures. Each subject says what it has to say once; four layouts then
+// arrange it for any of the four sizes, on a canvas.
 
-import { INK } from '../day/Dials';
-import { clockAngle, usualBefore } from '../lib/day';
-import { daySentence } from '../lib/say';
+import { trimEnds } from '../lib/gpx';
+import { usualBefore } from '../lib/day';
+import { daySentence, dur } from '../lib/say';
 import type { Finding } from '../lib/insight';
+import type { Route } from '../lib/types';
 import { clockOf, dateLabel, DOW, hm, MONTHS, pace, SPORT_LABEL, type Wrap } from '../lib/wrap';
-import { biggestWeek, groupOf, type DayRow } from '../lib/year';
-import { icon } from './icons';
+import { biggestWeek, type DayRow } from '../lib/year';
+import * as art from './art';
+import type { Art, Ring } from './art';
+import { faceById, Pen, veilFor, type Box, type Face } from './pen';
 import { paintBackground, type Scheme } from './shader';
 
+export { fontsReady, FACES, type Face } from './pen';
 export type Shape = 'full' | 'rounded' | 'arch' | 'dip';
 export type Format = { id: string; name: string; w: number; h: number };
 export const FORMATS: Format[] = [
@@ -17,226 +21,94 @@ export const FORMATS: Format[] = [
   { id: 'square', name: 'Square', w: 1080, h: 1080 }, { id: 'wide', name: 'Wide', w: 1920, h: 1080 },
 ];
 export const SHAPES: Array<{ id: Shape; name: string }> = [{ id: 'full', name: 'Full' }, { id: 'rounded', name: 'Rounded' }, { id: 'arch', name: 'Arch' }, { id: 'dip', name: 'Dip' }];
+export type LayoutId = 'dial' | 'poster' | 'tiles' | 'journal';
+export const LAYOUTS: Array<{ id: LayoutId; name: string; face: string }> = [{ id: 'dial', name: 'Dial', face: 'watch' }, { id: 'poster', name: 'Poster', face: 'backout' }, { id: 'tiles', name: 'Tiles', face: 'gulax' }, { id: 'journal', name: 'Journal', face: 'lineal' }];
 
-export type Look = { scheme: Scheme; format: Format; shape: Shape; seed: number; words: boolean; unit: number; photo?: CanvasImageSource & { width: number; height: number } };
-export type Source = { w: Wrap; rows: DayRow[]; all: DayRow[]; index: number; found: Finding[] };
+export type Look = {
+  scheme: Scheme; format: Format; shape: Shape; seed: number; words: boolean; unit: number;
+  layout?: LayoutId; face?: Face; name?: string; hideEnds?: boolean;
+  /** Leaves the background out, for a sticker, or everything else out, for a wallpaper. */
+  only?: 'sticker' | 'background';
+  photo?: CanvasImageSource & { width: number; height: number };
+};
+export type Source = { w: Wrap; rows: DayRow[]; all: DayRow[]; index: number; found: Finding[]; routes: Route[] };
+/** `story` marks its numbers with *stars*. */
+type Content = { label: string; big: string; after?: string; say: string; story: string; stats: Array<[string, string]>; art: Art; ring: Ring; open?: boolean };
+export type Poster = { id: string; name: string; scheme: string; layout: LayoutId; units?: string[]; unitLabel?: string; when: (s: Source) => boolean; make: (s: Source, unit: number, hideEnds?: boolean) => Content };
 
-type Box = { x: number; y: number; w: number; h: number };
-type Art = (p: Pen, b: Box) => void;
-type Content = { label: string; big: string; after?: string; say: string; art?: Art; headline?: boolean };
-export type Poster = { id: string; name: string; scheme: string; units?: string[]; when: (s: Source) => boolean; make: (s: Source, unit: number) => Content };
-
-const nf = (n: number, d = 0) => n.toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
+const { nf } = art;
 const short = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e5 ? `${Math.round(n / 1000)}K` : nf(n));
-const TALL = `'League Gothic Variable', 'Arial Narrow', sans-serif`, SANS = `'Archivo Variable', system-ui, sans-serif`;
-
-export const fontsReady = () => Promise.all([document.fonts.load(`400 40px ${TALL}`), document.fonts.load(`700 expanded 40px ${SANS}`), document.fonts.load(`500 40px ${SANS}`)]);
-
-class Pen {
-  constructor(public c: CanvasRenderingContext2D, public s: Scheme) {}
-  font(size: number, kind: 'tall' | 'wide' | 'text' = 'text', weight = 600) { this.c.font = kind === 'tall' ? `400 ${size}px ${TALL}` : kind === 'wide' ? `${weight} expanded ${size}px ${SANS}` : `${weight} ${size}px ${SANS}`; }
-  text(t: string, x: number, y: number, align: CanvasTextAlign = 'left', color = this.s.ink, alpha = 1) { const c = this.c; c.save(); c.globalAlpha *= alpha; c.fillStyle = color; c.textAlign = align; c.fillText(t, x, y); c.restore(); }
-  /** Wide capitals with air between them. Drawn letter by letter, because not every browser can space canvas text. */
-  caps(t: string, x: number, y: number, size: number, align: 'left' | 'center' | 'right' = 'left', alpha = 1, color = this.s.ink) {
-    this.font(size, 'wide', 700);
-    const chars = [...t.toUpperCase()], gap = size * 0.09, ws = chars.map((k) => this.c.measureText(k).width + gap), total = ws.reduce((a, b) => a + b, 0) - gap;
-    let at = align === 'left' ? x : align === 'center' ? x - total / 2 : x - total;
-    chars.forEach((k, i) => { this.text(k, at, y, 'left', color, alpha); at += ws[i]; });
-    return total;
-  }
-  ring(x: number, y: number, r: number, from: number, to: number, w: number, color: string | CanvasGradient, alpha = 1) { const c = this.c, k = Math.PI / 180; c.save(); c.globalAlpha *= alpha; c.strokeStyle = color; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.arc(x, y, r, (from - 90) * k, (to - 90) * k); c.stroke(); c.restore(); }
-  disc(x: number, y: number, r: number, color = this.s.ink, alpha = 1) { const c = this.c; c.save(); c.globalAlpha *= alpha; c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.restore(); }
-  pill(x: number, y: number, w: number, h: number, fill: string | CanvasGradient, alpha = 1, r = Math.min(w, h) / 2) { const c = this.c; c.save(); c.globalAlpha *= alpha; c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); c.restore(); }
-  /** A dot with light round it. */
-  glow(x: number, y: number, r: number) { const c = this.c; c.save(); c.shadowColor = this.s.accent; c.shadowBlur = this.dark ? r * 4 : 0; this.disc(x, y, r, this.s.accent); this.disc(x, y, r * 0.55, this.dark ? '#fff' : this.s.ink); c.restore(); }
-  get dark() { return this.s.kind === 'glow' || this.s.kind === 'flow'; }
-  lines(t: string, width: number) { const out: string[] = []; let line = ''; for (const word of t.split(' ')) { const next = line ? `${line} ${word}` : word; if (line && this.c.measureText(next).width > width) { out.push(line); line = word; } else line = next; } if (line) out.push(line); return out; }
-}
-
-const squareIn = (b: Box) => { const r = Math.min(b.w, b.h) / 2; return { x: b.x + b.w / 2, y: b.y + b.h / 2, r }; };
-
-// ------------------------------------------------------------------ the art
-
-/** A grid of one small picture, as many as it takes. The last one is partly filled. */
-const many = (name: string, n: number): Art => (p, b) => {
-  const each = n > 600 ? Math.ceil(n / 600 / 5) * 5 : 1, shown = n / each, count = Math.max(1, Math.ceil(shown));
-  const area = { ...b, h: each > 1 ? b.h - 50 : b.h };
-  let cols = 1; while (Math.ceil(count / cols) * (area.w / cols) > area.h) cols++;
-  const cell = Math.min(area.w / cols, 330), rows = Math.ceil(count / cols), size = cell * (count > 150 ? 0.84 : 0.8), y0 = area.y + area.h - rows * cell;
-  const img = icon(name, p.s.ink, size * 1.5);
-  for (let i = 0; i < count; i++) {
-    const x = area.x + (i % cols) * cell, y = y0 + Math.floor(i / cols) * cell, part = Math.min(1, shown - i);
-    p.c.globalAlpha = part < 1 ? 0.22 : 0.94; p.c.drawImage(img, x, y, size, size);
-    if (part < 1) { p.c.globalAlpha = 0.94; p.c.drawImage(img, 0, 0, img.width * part, img.height, x, y, size * part, size); }
-  }
-  p.c.globalAlpha = 1;
-  if (each > 1) { p.font(28); p.text(`Each one stands for ${each}`, b.x, b.y + b.h - 4, 'left', p.s.ink, 0.75); }
-};
-
-const burst = (hours: number[]): Art => (p, b) => {
-  const q = squareIn(b), r = q.r - 52, most = Math.max(...hours), spokes = 72;
-  for (let i = 0; i < spokes; i++) {
-    const t = (i / spokes) * 24, k = Math.floor(t), f = t - k, v = ((hours[k] * (1 - f) + hours[(k + 1) % 24] * f) / most), a = (i / spokes) * 2 * Math.PI - Math.PI / 2;
-    for (let j = 0; j < 14; j++) {
-      const d = r * (0.24 + (j / 13) * 0.76), lit = j < Math.round(v * 14);
-      p.disc(q.x + d * Math.cos(a), q.y + d * Math.sin(a), (0.35 + (j / 13) * 0.65) * r * 0.026, p.s.ink, lit ? 1 : 0.16);
-    }
-  }
-  p.caps('12 am', q.x, q.y - r - 26, 24, 'center', 0.9); p.caps('12 pm', q.x, q.y + r + 46, 24, 'center', 0.9);
-  p.caps('6', q.x + r + 34, q.y + 8, 24, 'center', 0.9); p.caps('18', q.x - r - 34, q.y + 8, 24, 'center', 0.9);
-};
-
-const bars = (values: number[], names: string[], hi: number): Art => (p, b) => {
-  const most = Math.max(...values), gap = b.w / values.length, w = Math.min(gap * 0.74, 130), h = b.h - 62, top = b.y;
-  values.forEach((v, i) => {
-    const x = b.x + gap * i + (gap - w) / 2, len = Math.max(w, (v / most) * h), y = top + h - len, g = p.c.createLinearGradient(0, y, 0, top + h);
-    g.addColorStop(0, i === hi ? p.s.ink : p.s.accent); g.addColorStop(1, p.s.accent + '22');
-    p.pill(x, y, w, len, g); p.caps(names[i], x + w / 2, top + h + 50, 28, 'center', i === hi ? 1 : 0.65);
-  });
-};
-
-/** A heartbeat repeated and drifting, like thread. */
-const waves: Art = (p, b) => {
-  const c = p.c, n = 26; c.save(); c.lineWidth = 3.5; c.strokeStyle = p.s.ink; c.lineJoin = 'round';
-  const beat = (t: number) => { const u = ((t % 1) + 1) % 1; return Math.exp(-(((u - 0.5) / 0.018) ** 2)) - 0.34 * Math.exp(-(((u - 0.46) / 0.016) ** 2)) - 0.42 * Math.exp(-(((u - 0.545) / 0.02) ** 2)) + 0.16 * Math.exp(-(((u - 0.72) / 0.05) ** 2)) + 0.09 * Math.exp(-(((u - 0.36) / 0.03) ** 2)); };
-  for (let j = 0; j < n; j++) {
-    const f = j / (n - 1), y = b.y + b.h * (0.3 + 0.62 * f), amp = b.h * 0.29 * Math.sin(Math.PI * (0.12 + f * 0.8)) ** 1.5;
-    c.globalAlpha = 0.16 + 0.8 * Math.sin(Math.PI * (0.08 + 0.84 * f)); c.beginPath();
-    for (let i = 0; i <= 360; i++) { const t = i / 360; c.lineTo(b.x - 100 + t * (b.w + 200), y - amp * beat(t * 2 + 0.1 * Math.sin(f * 3) + f * 0.12) - 14 * Math.sin(t * 6 + f * 4)); }
-    c.stroke();
-  }
-  c.restore();
-};
-
-const ridges = (months: number[]): Art => (p, b) => {
-  const c = p.c, most = Math.max(...months, 1), n = 12, step = (b.h * 0.72) / (n - 1);
-  for (let j = 0; j < n; j++) {
-    const y = b.y + b.h * 0.27 + j * step, amp = b.h * (0.05 + 0.25 * (months[j] / most));
-    c.save(); c.beginPath();
-    for (let i = 0; i <= 200; i++) { const t = i / 200, env = Math.sin(Math.PI * t) ** 1.6, k = 0.55 * Math.abs(Math.sin(t * 9 + j * 2.1)) + 0.3 * Math.abs(Math.sin(t * 21 + j * 5.3)) + 0.15 * Math.abs(Math.sin(t * 47 + j)); c.lineTo(b.x + t * b.w, y - amp * env * k * 1.4); }
-    const under = Math.min(b.y + b.h, y + step * 1.6); c.lineTo(b.x + b.w, under); c.lineTo(b.x, under); c.closePath();
-    const g = c.createLinearGradient(0, y - amp, 0, y + step * 1.4); g.addColorStop(0, p.s.colors[1]); g.addColorStop(1, p.s.colors[0]); c.fillStyle = g; c.globalAlpha = 0.8; c.fill(); c.restore();
-    c.save(); c.strokeStyle = p.s.ink; c.lineWidth = 4; c.beginPath();
-    for (let i = 0; i <= 200; i++) { const t = i / 200, env = Math.sin(Math.PI * t) ** 1.6, k = 0.55 * Math.abs(Math.sin(t * 9 + j * 2.1)) + 0.3 * Math.abs(Math.sin(t * 21 + j * 5.3)) + 0.15 * Math.abs(Math.sin(t * 47 + j)); c.lineTo(b.x + t * b.w, y - amp * env * k * 1.4); }
-    c.stroke(); c.restore();
-  }
-};
-
-/** One dot a day; its size is how long you moved. */
-const calendar = (days: Wrap['calendar'], from: string, to: string): Art => (p, b) => {
-  let cols = 1; while (Math.ceil(days.length / cols) * (b.w / cols) > b.h) cols++;
-  const cell = b.w / cols, y0 = b.y + (b.h - Math.ceil(days.length / cols) * cell) / 2;
-  days.forEach((d, i) => {
-    const x = b.x + (i % cols + 0.5) * cell, y = y0 + (Math.floor(i / cols) + 0.5) * cell, on = from && d.date >= from && d.date <= to;
-    if (on) p.disc(x, y, cell * 0.46, p.s.accent);
-    p.disc(x, y, cell * (d.minutes ? 0.16 + 0.2 * Math.min(1, d.minutes / 110) : 0.07), on ? p.s.frame : p.s.ink, on ? 1 : d.minutes ? 0.92 : 0.4);
-  });
-};
-
-const nights = (w: Wrap): Art => (p, b) => {
-  const list = w.sleep.recent, at = (ms: number) => (((ms % 86400000) / 3600000 + 6) % 24); // hours since 18:00
-  const lo = Math.min(...list.map((n) => at(n.s.start))) - 0.4, hi = Math.max(...list.map((n) => at(n.s.end))) + 0.4, inset = 84, gap = (b.w - inset) / list.length, h = b.h - 56;
-  for (let k = Math.ceil(lo); k <= hi; k += 2) { const y = b.y + ((k - lo) / (hi - lo)) * h; p.pill(b.x, y, b.w, 2, p.s.ink, 0.2); p.font(24); p.text(clockOf((k + 18) * 60), b.x, y - 8, 'left', p.s.ink, 0.6); }
-  list.forEach((n, i) => {
-    const y0 = b.y + ((at(n.s.start) - lo) / (hi - lo)) * h, y1 = b.y + ((at(n.s.end) - lo) / (hi - lo)) * h, g = p.c.createLinearGradient(0, y0, 0, y1);
-    g.addColorStop(0, p.s.accent); g.addColorStop(1, p.s.ink);
-    p.pill(b.x + inset + gap * i + gap * 0.17, y0, gap * 0.66, y1 - y0, g);
-    p.caps(DOW[(new Date(n.s.date).getUTCDay() + 6) % 7][0], b.x + inset + gap * (i + 0.5), b.y + h + 46, 22, 'center', 0.7);
-  });
-};
-
-const mix = (w: Wrap): Art => (p, b) => {
-  const list = w.sports.slice(0, b.h < 420 ? 4 : 6), most = list[0].hours, row = Math.min(b.h / list.length, 160), h = row * 0.6, y0 = b.y + b.h - row * list.length;
-  list.forEach((s, i) => {
-    const y = y0 + i * row, len = Math.max(h, (s.hours / most) * b.w), g = p.c.createLinearGradient(b.x, 0, b.x + len, 0);
-    g.addColorStop(0, p.s.accent); g.addColorStop(1, p.s.ink); p.pill(b.x, y, len, h, g, 1 - i * 0.07);
-    const size = Math.min(34, h * 0.42); p.font(size, 'text', 650); const t = `${SPORT_LABEL[s.sport]}  ${nf(s.hours, s.hours < 10 ? 1 : 0)} h`, tw = p.c.measureText(t).width;
-    const inside = tw + h < len; p.text(t, inside ? b.x + h * 0.5 : b.x + len + 18, y + h / 2 + size * 0.36, 'left', inside ? (p.dark ? '#141210' : '#ffffff') : p.s.ink);
-  });
-};
-
-/** The route of one long session: a line with a light at the end. */
-const longRun = (w: Wrap): Art => (p, b) => {
-  const c = p.c, pts = Array.from({ length: 160 }, (_, i) => { const t = i / 159; return [b.x + t * b.w * 0.94, b.y + b.h * (0.62 - 0.22 * Math.sin(t * 5.2 + 0.4) - 0.13 * Math.sin(t * 11.7) - 0.16 * t + 0.05 * Math.sin(t * 29))]; });
-  const g = c.createLinearGradient(b.x, 0, b.x + b.w, 0); g.addColorStop(0, p.s.ink + '10'); g.addColorStop(1, p.s.ink);
-  c.save(); c.strokeStyle = g; c.lineWidth = 12; c.lineCap = c.lineJoin = 'round'; c.beginPath(); pts.forEach(([x, y]) => c.lineTo(x, y)); c.stroke();
-  c.restore(); const [x, y] = pts[159]; p.glow(x, y, 26);
-  if (w.farthest && b.h > 380) { p.caps(dateLabel(w.longest!.start), b.x, b.y + b.h - 8, 26, 'left', 0.8); }
-};
-
-const dayDial = (d: DayRow, u: ReturnType<typeof usualBefore>): Art => (p, b) => {
-  const q = squareIn(b), k = q.r / 250, R = 190 * k, ink = p.s.ink;
-  for (let i = 0; i < 96; i++) { const a = (i / 96) * 2 * Math.PI, big = i % 4 === 0, r0 = 243 * k, r1 = (big ? 228 : 236) * k; p.c.save(); p.c.globalAlpha = big ? 0.9 : 0.4; p.c.strokeStyle = ink; p.c.lineWidth = (big ? 3 : 1.5) * k; p.c.beginPath(); p.c.moveTo(q.x + r0 * Math.sin(a), q.y - r0 * Math.cos(a)); p.c.lineTo(q.x + r1 * Math.sin(a), q.y - r1 * Math.cos(a)); p.c.stroke(); p.c.restore(); }
-  p.ring(q.x, q.y, R, 0, 360, 34 * k, ink, 0.12);
-  if (d.sleep) p.ring(q.x, q.y, R, clockAngle(d.sleep.start), clockAngle(d.sleep.start) + ((d.sleep.end - d.sleep.start) / 86400000) * 360, 34 * k, p.s.accent);
-  for (const a of d.acts) { const f = clockAngle(a.start); p.ring(q.x, q.y, R, f, f + Math.max(2, (a.durationS / 86400) * 360), 34 * k, ink); }
-  const rings: Array<[number | undefined, number | undefined, string]> = [[d.minutes, u.minutes ?? 45, ink], [d.steps, u.steps, ink], [d.sleepH, u.sleepH, p.s.accent]];
-  rings.forEach(([v, of, color], i) => { const r = (148 - i * 22) * k, s = v && of ? v / of : 0; p.ring(q.x, q.y, r, 0, 360, 14 * k, color, 0.16); if (s > 0.02) p.ring(q.x, q.y, r, 0, Math.min(359.9, s * 360), 14 * k, color, 1 - i * 0.1 * (i === 1 ? 2 : 0)); });
-  p.font(92 * k, 'tall'); p.text(d.minutes >= 60 ? hm(d.minutes / 60).replace('h ', ':').replace('m', '') : d.minutes ? String(Math.round(d.minutes)) : 'Rest', q.x, q.y + 26 * k, 'center');
-  p.font(17 * k); p.text(d.minutes >= 60 ? 'hours moving' : d.minutes ? 'minutes moving' : 'day', q.x, q.y + 54 * k, 'center', ink, 0.85);
-};
-
-const versus = (f: Finding): Art => (p, b) => {
-  const most = Math.max(f.a.v, f.b.v), w = Math.min(b.w * 0.42, 340), h = b.h - 70;
-  [f.a, f.b].forEach((s, i) => {
-    const x = b.x + i * (w + b.w * 0.06), len = Math.max(w * 0.8, (s.v / most) * h), y = b.y + h - len, g = p.c.createLinearGradient(0, y, 0, b.y + h);
-    g.addColorStop(0, i ? p.s.accent : p.s.ink); g.addColorStop(1, (i ? p.s.accent : p.s.ink) + '30');
-    p.pill(x, y, w, len, g, 1, 46); let size = 120; p.font(size, 'tall'); while (p.c.measureText(s.show).width > w - 56) p.font(--size, 'tall');
-    p.text(s.show, x + 28, y + size * 0.92 + 16, 'left', p.dark ? '#14110f' : '#ffffff'); p.font(28); p.text(s.label, x, b.y + h + 48, 'left', p.s.ink, 0.9);
-  });
-};
-
-const table = (w: Wrap): Art => (p, b) => {
-  const items: Array<[string, string]> = [['Sessions', nf(w.count)], ...(w.km > 1 ? [['Kilometres', nf(w.km)] as [string, string]] : []), ...(w.ascent > 100 ? [['Metres climbed', nf(w.ascent)] as [string, string]] : []), ...(w.steps.days ? [['Steps a day', nf(w.steps.avg)] as [string, string]] : []), ...(w.sleep.nights ? [['Asleep a night', hm(w.sleep.avg)] as [string, string]] : []), ['Best streak', `${w.streak.length} days`]];
-  const n = Math.min(items.length, Math.max(3, Math.floor(b.h / 96))), row = Math.min(b.h / n, 180), size = Math.min(row * 0.86, 140), y0 = b.y + b.h - row * n;
-  items.slice(0, n).forEach(([k, v], i) => { const y = y0 + (i + 1) * row; p.pill(b.x, y - row, b.w, 2, p.s.ink, 0.35, 0); p.caps(k, b.x, y - row * 0.2, 26, 'left', 0.85); p.font(size, 'tall'); p.text(v, b.x + b.w, y - row * 0.14, 'right'); });
-};
-
-// ------------------------------------------------------------------ the list
-
+const clockHm = (h: number) => hm(h).replace('h ', ':').replace('m', '');
 const NOUN: Record<string, string> = { run: 'run', ride: 'ride', walk: 'walk', hike: 'hike', swim: 'swim', strength: 'strength session', yoga: 'yoga session' };
 const span = (w: Wrap) => (w.period.key === 'last12' ? 'the last 12 months' : w.period.label);
-const DISTANCE = [['marathons', 'medal', 42.195], ['laps of a running track', 'track', 0.4], ['trips from Dubai to Abu Dhabi', 'pin', 140]] as const;
-const FOOD = [['slices of pizza', 'pizza', 285], ['burgers', 'burger', 540], ['doughnuts', 'doughnut', 260], ['bananas', 'banana', 105], ['bubble teas', 'tea', 350]] as const;
-const CLIMB = [['Burj Khalifas', 'burj', 828], ['Everests', 'mountain', 8849], ['Eiffel Towers', 'eiffel', 330]] as const;
+const few = (xs: Array<[string, string] | false | undefined | 0>) => xs.filter((x): x is [string, string] => !!x).slice(0, 4);
 const count = (n: number) => (n < 20 ? nf(n, 1) : nf(n));
 
+const FROM = ['Dubai', 'London', 'New York', 'Singapore', 'Sydney', 'São Paulo'];
+// kWh for one of each. A litre kettle from cold is about 0.1, an electric car about 0.16 a kilometre, a phone about 0.015.
+const POWER = [['a light bulb', 0.01], ['an electric car', 0.16], ['kettles', 0.1], ['phones', 0.015]] as const;
+const CLIMB = [['Everest', 8849], ['Burj Khalifa', 828], ['Mont Blanc', 4806]] as const;
+
+const basics = (w: Wrap) => few([['Sessions', nf(w.count)], w.km > 1 && ['Distance', `${nf(w.km)} km`], w.ascent > 100 && ['Climbed', `${nf(w.ascent)} m`], w.sleep.nights > 6 && ['Sleep', hm(w.sleep.avg)], w.steps.days > 6 && ['Steps a day', nf(w.steps.avg)], ['Best streak', `${w.streak.length} days`]]);
+const sportsWord = (w: Wrap) => SPORT_LABEL[w.sports[0].sport].toLowerCase();
+
 export const POSTERS: Poster[] = [
-  { id: 'day', name: 'This day', scheme: 'ember', when: (s) => s.all.length > 0, make: ({ all, index }) => {
-    const d = all[index], t = new Date(d.t), u = usualBefore(all, index);
-    return { label: DOW[(t.getUTCDay() + 6) % 7], big: `${t.getUTCDate()} ${MONTHS[t.getUTCMonth()].slice(0, 3)}`, say: daySentence(d, u), art: dayDial(d, u) };
+  { id: 'around', name: 'All round', scheme: 'ember', layout: 'dial', when: (s) => s.w.count > 0, make: ({ w, rows }) => ({
+    label: `${span(w)}, all round`, big: w.hours < 10 ? clockHm(w.hours) : nf(w.hours), after: 'hours', stats: basics(w),
+    say: 'One turn is the whole period. From the outside in: time moving, sleep, steps and resting heart rate.',
+    story: `In ${span(w)} you moved for *${nf(w.hours)} hours* on *${nf(w.activeDays)} days*, mostly ${sportsWord(w)}.${w.sleep.nights > 6 ? ` You slept *${hm(w.sleep.avg)}* a night.` : ''}`,
+    art: art.alone(art.around(rows, w), 0.2), ring: art.around(rows, w) }) },
+  { id: 'day', name: 'This day', scheme: 'water', layout: 'dial', when: (s) => s.all.length > 0, make: ({ all, index }) => {
+    const d = all[index], t = new Date(d.t), u = usualBefore(all, index), ring = art.dayDial(d, u);
+    return { label: `${DOW[(t.getUTCDay() + 6) % 7]}, ${dateLabel(d.date)}`, big: d.minutes >= 60 ? clockHm(d.minutes / 60) : d.minutes ? nf(d.minutes) : 'Rest', after: d.minutes >= 60 ? 'hours' : d.minutes ? 'minutes' : '', say: daySentence(d, u), story: daySentence(d, u).replace(/\d+h \d+m|\d[\d.,]* (?:km|minutes|min)\b/g, '*$&*'),
+      stats: few([d.steps && ['Steps', nf(d.steps)], d.sleepH && ['Sleep', hm(d.sleepH)], d.rhr && ['Resting heart', `${d.rhr} bpm`], d.battery && ['Body Battery', String(d.battery)]]), art: art.alone(ring, 0.2), ring };
   } },
-  { id: 'hours', name: 'Hours', scheme: 'ember', when: (s) => s.w.count > 0, make: ({ w, rows }) => {
-    const by = w.months.map((h, i) => [h, i]).filter(([h]) => h > 0);
-    return { label: `Time moving, ${span(w)}`, big: w.hours < 10 ? hm(w.hours) : nf(w.hours), after: w.hours < 10 ? '' : 'hours', say: `${MONTHS[w.bestMonth]} was the biggest month. The biggest week had ${hm(biggestWeek(rows).minutes / 60)}.`, art: bars(by.map(([h]) => h), by.map(([, i]) => MONTHS[i][0]), by.findIndex(([, i]) => i === w.bestMonth)) };
+  { id: 'hours', name: 'Hours', scheme: 'ember', layout: 'poster', when: (s) => s.w.count > 0, make: ({ w, rows }) => {
+    const top = hm(biggestWeek(rows).minutes / 60), ring = art.trunk(w.weekly);
+    return { label: `Time moving, ${span(w)}`, big: w.hours < 10 ? clockHm(w.hours) : nf(w.hours), after: 'hours', say: `A ring for every week, like a tree. The biggest, lit, had ${top}.`, story: `You grew a ring for every week of ${span(w)}. The thickest one is *${top}* and they add up to *${nf(w.hours)} hours*.`,
+      stats: few([['Biggest week', top], ['Biggest month', MONTHS[w.bestMonth]], ['Days active', nf(w.activeDays)], ['A week', `${nf(w.minutesPerWeek / 60, 1)} h`]]), art: art.alone(ring, 0.04), ring };
   } },
-  { id: 'distance', name: 'Distance', scheme: 'lime', units: DISTANCE.map((x) => x[0]), when: (s) => s.w.km > 1, make: ({ w }, k) => {
-    const [name, pic, size] = DISTANCE[k % DISTANCE.length], n = w.km / size; return { label: `${nf(w.km)} km is`, big: count(n), after: '', say: `${name}, in ${span(w)}.`, art: many(pic, n) };
+  { id: 'route', name: 'Route', scheme: 'aurora', layout: 'poster', when: (s) => s.routes.length > 0, make: ({ routes, w }, _, hideEnds = true) => {
+    const r = routes[0], km = r.distanceM / 1000, time = r.durationS, shown = hideEnds ? trimEnds(r.points, 300) : r.points, when = r.start ? dateLabel(r.start) : '';
+    return { label: r.name || `Longest ${NOUN[r.sport] ?? 'route'}`, big: nf(km, 1), after: 'km', say: [when, time && dur(time), r.ascentM > 20 && `${nf(r.ascentM)} m up`].filter(Boolean).join(', ') + '.', story: `On *${when || span(w)}* you went *${nf(km, 1)} km*${r.ascentM > 20 ? `, climbed *${nf(r.ascentM)} m*` : ''}${time ? ` and were out for *${dur(time)}*` : ''}.`,
+      stats: few([time && ['Time', clockHm(time / 3600)], r.ascentM > 20 && ['Climbed', `${nf(r.ascentM)} m`], time && r.sport === 'run' && ['Pace', pace(time / km)], time && r.sport !== 'run' && ['Speed', `${nf(km / (time / 3600), 1)} km/h`], r.highM !== undefined && ['Highest', `${nf(r.highM)} m`]]),
+      art: art.trail(shown, r.distanceM), ring: art.trailRing(shown, r.distanceM), open: true };
   } },
-  { id: 'energy', name: 'Energy', scheme: 'riso', units: FOOD.map((x) => x[0]), when: (s) => s.w.kcal > 500, make: ({ w }, k) => {
-    const [name, pic, size] = FOOD[k % FOOD.length], n = w.kcal / size; return { label: `${nf(w.kcal)} kcal is`, big: count(n), say: `${name}, burned in ${span(w)}.`, art: many(pic, n) };
+  { id: 'routes', name: 'Every route', scheme: 'moss', layout: 'poster', when: (s) => s.routes.length > 3, make: ({ routes, w }) => {
+    const km = routes.reduce((s, r) => s + r.distanceM, 0) / 1000, up = routes.reduce((s, r) => s + r.ascentM, 0);
+    return { label: `Where you went, ${span(w)}`, big: String(routes.length), after: 'routes', say: `${nf(km)} km between them.${routes.length > 30 ? ' These are the thirty longest.' : ''} The longest is lit.`, story: `*${routes.length} routes*, *${nf(km)} km* and *${nf(up)} m* of climbing. This is the shape of each one.`, stats: few([['Together', `${nf(km)} km`], ['Climbed', `${nf(up)} m`], ['Longest', `${nf(routes[0].distanceM / 1000, 1)} km`]]), art: art.atlas(routes), ring: (p, x, y, r) => art.atlas(routes.slice(0, 16))(p, { x: x - r * 0.68, y: y - r * 0.68, w: r * 1.36, h: r * 1.36 }), open: true };
   } },
-  { id: 'climb', name: 'Climb', scheme: 'blueprint', units: CLIMB.map((x) => x[0]), when: (s) => s.w.ascent > 300, make: ({ w }, k) => {
-    const [name, pic, size] = CLIMB[k % CLIMB.length], n = w.ascent / size; return { label: `${nf(w.ascent)} m up is`, big: count(n), say: `${name}, stacked on top of each other.`, art: many(pic, n) };
+  { id: 'distance', name: 'Distance', scheme: 'lime', layout: 'poster', unitLabel: 'Set off from', units: FROM, when: (s) => s.w.km > 1, make: ({ w }, k) => {
+    const from = FROM[k % FROM.length], { to, d, part } = art.reach(from, w.km), ring = art.globe(from, w.km), spare = w.km - d;
+    return { label: `${nf(w.km)} km is`, big: part < 1 ? `${Math.floor(part * 100)}%` : `${from} to ${to}`, say: part < 1 ? `of the way from ${from} to ${to}.` : `in a straight line${spare > 20 ? `, with ${nf(spare)} km to spare` : ''}.`, story: part < 1 ? `You covered *${nf(w.km)} km*, *${Math.floor(part * 100)}%* of the way from ${from} to ${to}.` : `You covered *${nf(w.km)} km*. Set off from ${from} and you'd be past *${to}* by now.`,
+      stats: few([['Distance', `${nf(w.km)} km`], w.farthest && ['Farthest', `${nf(w.farthest.distanceM / 1000, 1)} km`], ['Marathons', nf(w.km / 42.195, 1)], ['Round the Earth', `${nf((w.km / 40075) * 100, 1)}%`]]), art: art.alone(ring), ring, open: true };
   } },
-  { id: 'clock', name: 'Time of day', scheme: 'water', when: (s) => s.w.count >= 5, make: ({ w }) => {
-    const h = w.hourCount.indexOf(Math.max(...w.hourCount)); return { label: 'Most sessions start at', big: `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`, say: w.tod.blurb, art: burst(w.hourCount) };
+  { id: 'energy', name: 'Energy', scheme: 'dusk', layout: 'poster', unitLabel: 'Enough for', units: POWER.map((x) => x[0]), when: (s) => s.w.kcal > 500, make: ({ w, rows }, k) => {
+    const [name, each] = POWER[k % POWER.length], kwh = w.kcal * 0.001163, n = kwh / each, ring = art.sun(rows), years = n / 8766;
+    const [big, after, rest] = name === 'a light bulb' ? (years >= 1 ? [nf(years, 1), 'years', 'of light from one LED bulb'] : [nf(n / 24), 'days', 'of light from one LED bulb']) : name === 'an electric car' ? [nf(n), 'km', 'in an electric car'] : name === 'kettles' ? [nf(n), 'kettles', 'brought to the boil'] : [nf(n), 'phones', 'charged from flat'];
+    return { label: `${nf(w.kcal)} kcal is`, big, after, say: `${rest}. Each ray is a day, as long as the energy you used.`, story: `You burned *${nf(w.kcal)} kcal*. That's *${big} ${after}* ${rest}.`, stats: few([['Burned', `${short(w.kcal)} kcal`], ['As power', `${nf(kwh)} kWh`], ['A session', `${nf(w.kcal / w.count)} kcal`]]), art: art.alone(ring, 0.05), ring };
   } },
-  { id: 'weekday', name: 'Weekdays', scheme: 'moss', when: (s) => s.w.count >= 10, make: ({ w }) => ({ label: 'Your day is', big: DOW[w.bestDow], say: `${w.dowCount[w.bestDow]} sessions. ${DOW[w.quietDow]} is your quietest, with ${w.dowCount[w.quietDow]}.`, art: bars(w.dowCount, DOW.map((d) => d[0]), w.bestDow) }) },
-  { id: 'mix', name: 'Sports', scheme: 'dusk', when: (s) => s.w.sports.length > 1, make: ({ w }) => ({ label: `${nf(w.count)} sessions, mostly`, big: SPORT_LABEL[w.sports[0].sport].split(' ')[0], say: `${nf((w.sports[0].hours / w.hours) * 100)}% of your time in ${span(w)}.`, art: mix(w) }) },
-  { id: 'streak', name: 'Streak', scheme: 'ink', when: (s) => s.w.streak.length > 2, make: ({ w }) => ({ label: 'In a row', big: String(w.streak.length), after: 'days', say: `You kept going from ${dateLabel(w.streak.from)} to ${dateLabel(w.streak.to)}.`, art: calendar(w.calendar, w.streak.from, w.streak.to) }) },
-  { id: 'heart', name: 'Heartbeats', scheme: 'crimson', when: (s) => s.w.heart.beats > 0, make: ({ w }) => ({ label: 'Heartbeats while moving', big: short(w.heart.beats), say: `You averaged ${nf(w.heart.avg)} beats a minute, and peaked at ${nf(w.heart.max)}.`, art: waves }) },
-  { id: 'sleep', name: 'Sleep', scheme: 'dusk', when: (s) => s.w.sleep.nights >= 7, make: ({ w }) => ({ label: 'Asleep a night', big: hm(w.sleep.avg).replace('h ', ':').replace('m', ''), after: 'hours', say: `To bed around ${clockOf(w.sleep.bed)}, up around ${clockOf(w.sleep.wake)}. Here are your last ${w.sleep.recent.length} nights.`, art: nights(w) }) },
-  { id: 'steps', name: 'Steps', scheme: 'ember', when: (s) => s.w.steps.days >= 7, make: ({ w }) => {
-    const by = w.stepMonths.map((v, i) => [v, i]).filter(([v]) => v > 0), top = Math.max(...by.map(([v]) => v)); return { label: 'Total steps', big: short(w.steps.total), say: `${nf(w.steps.avg)} a day. You passed 10,000 on ${w.steps.tenK} days.`, art: bars(by.map(([v]) => v), by.map(([, i]) => MONTHS[i][0]), by.findIndex(([v]) => v === top)) };
+  { id: 'climb', name: 'Climb', scheme: 'blueprint', layout: 'poster', unitLabel: 'Measure it in', units: CLIMB.map((x) => x[0]), when: (s) => s.w.ascent > 300, make: ({ w, rows }, k) => {
+    const [name, size] = CLIMB[k % CLIMB.length], n = w.ascent / size, times = n < 1 ? `${nf(n * 100)}% of the way up ${name}` : `${name}, ${count(n)} times over`;
+    return { label: `Climbed, ${span(w)}`, big: nf(w.ascent), after: 'm', say: `${times}. The mountain is your climbing added up, day after day.`, story: `You climbed *${nf(w.ascent)} m*. That's ${times.replace(/\d[\d.,]*%?/, '*$&*')}.`, stats: few([[name, n < 1 ? `${nf(n * 100)}%` : `× ${count(n)}`], ['A week', `${nf(w.ascent / Math.max(1, w.weeks))} m`], ['Floors', nf(w.ascent / 3)]]), art: art.mountain(rows), ring: art.shell(rows) };
   } },
-  { id: 'ridges', name: 'Landscape', scheme: 'paper', when: (s) => s.w.hours > 10, make: ({ w }) => ({ label: `${span(w)}, month by month`, big: nf(w.activeDays), after: 'days', say: 'with a session. January is at the back, December at the front, and taller means more hours.', art: ridges(w.months) }) },
-  { id: 'longest', name: 'Longest', scheme: 'aurora', when: (s) => !!s.w.longest, make: ({ w }) => { const a = w.longest!; return { label: `Longest ${NOUN[a.sport] ?? 'session'}`, big: hm(a.durationS / 3600).replace('h ', ':').replace('m', ''), after: 'hours', say: [a.distanceM > 500 && `${nf(a.distanceM / 1000, 1)} km`, a.sport === 'run' && a.distanceM > 1000 && `at ${pace(a.durationS / (a.distanceM / 1000))}`, `on ${dateLabel(a.start)}`].filter(Boolean).join(' ') + '.', art: longRun(w) }; } },
-  { id: 'insight', name: 'Insight', scheme: 'moss', when: (s) => s.found.length > 0, make: ({ found }) => { const f = found[0]; return { label: 'What I learned', big: f.title, headline: true, say: f.tryThis, art: versus(f) }; } },
-  { id: 'summary', name: 'Summary', scheme: 'crimson', when: (s) => s.w.count > 0, make: ({ w }) => ({ label: span(w), big: nf(w.hours), after: 'hours', say: `On ${nf(w.activeDays)} days, mostly ${SPORT_LABEL[w.sports[0].sport].toLowerCase()}.`, art: table(w) }) },
+  { id: 'clock', name: 'Time of day', scheme: 'water', layout: 'dial', when: (s) => s.w.count >= 5, make: ({ w }) => {
+    const h = w.hourCount.indexOf(Math.max(...w.hourCount)), ring = art.burst(w.hourCount);
+    return { label: 'Most sessions start at', big: `${h % 12 || 12}`, after: h < 12 ? 'am' : 'pm', say: w.tod.blurb, story: `You're at your best around *${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}*. ${w.tod.blurb}`, stats: few([['Kind', w.tod.label], ['In that window', `${Math.round(w.tod.share * 100)}%`], ['Sessions', nf(w.count)]]), art: art.alone(ring), ring };
+  } },
+  { id: 'weekday', name: 'Weekdays', scheme: 'moss', layout: 'poster', when: (s) => s.w.count >= 10, make: ({ w }) => { const ring = art.petals(w.dowCount, art.weekdayNames, w.bestDow); return { label: 'Your day is', big: DOW[w.bestDow], say: `${w.dowCount[w.bestDow]} sessions. ${DOW[w.quietDow]} is your quietest, with ${w.dowCount[w.quietDow]}.`, story: `*${DOW[w.bestDow]}* is your day, with *${w.dowCount[w.bestDow]}* sessions. *${DOW[w.quietDow]}* is the quiet one.`, stats: few([['Busiest', `${w.dowCount[w.bestDow]}`], ['Quietest', `${w.dowCount[w.quietDow]}`], ['Sessions', nf(w.count)]]), art: art.alone(ring, 0.02), ring }; } },
+  { id: 'mix', name: 'Sports', scheme: 'dusk', layout: 'poster', when: (s) => s.w.sports.length > 1, make: ({ w }) => { const p = nf((w.sports[0].hours / w.hours) * 100); return { label: `${nf(w.count)} sessions, mostly`, big: SPORT_LABEL[w.sports[0].sport].split(' ')[0], say: `${p}% of your time in ${span(w)}.`, story: `*${p}%* of your time went on *${sportsWord(w)}*.${w.sports[1] ? ` ${SPORT_LABEL[w.sports[1].sport]} came next, with *${nf(w.sports[1].hours)} hours*.` : ''}`, stats: few(w.sports.slice(0, 4).map((s) => [SPORT_LABEL[s.sport].split(' ')[0], `${nf(s.hours)} h`])), art: art.spheres(w), ring: art.shares(w) }; } },
+  { id: 'streak', name: 'Streak', scheme: 'ink', layout: 'poster', when: (s) => s.w.streak.length > 2, make: ({ w, rows }) => ({ label: 'In a row', big: String(w.streak.length), after: 'days', say: `You kept going from ${dateLabel(w.streak.from)} to ${dateLabel(w.streak.to)}.`, story: `From *${dateLabel(w.streak.from)}* to *${dateLabel(w.streak.to)}* you didn't miss a day. *${w.streak.length}* in a row.`, stats: few([['From', dateLabel(w.streak.from)], ['To', dateLabel(w.streak.to)], ['Days active', nf(w.activeDays)]]), art: art.calendar(w), ring: art.spiral(rows, (d) => Math.min(1, d.minutes / 110), (d) => d.date >= w.streak.from && d.date <= w.streak.to) }) },
+  { id: 'heart', name: 'Heartbeats', scheme: 'crimson', layout: 'poster', when: (s) => s.w.heart.beats > 0, make: ({ w }) => ({ label: 'Heartbeats while moving', big: short(w.heart.beats), say: `You averaged ${nf(w.heart.avg)} beats a minute, and peaked at ${nf(w.heart.max)}.`, story: `Your heart beat *${short(w.heart.beats)}* times while you were moving. It averaged *${nf(w.heart.avg)}* and once reached *${nf(w.heart.max)}*.`, stats: few([['Average', `${nf(w.heart.avg)} bpm`], ['Peak', `${nf(w.heart.max)} bpm`], w.heart.rhrDays > 6 && ['Resting', `${nf(w.heart.rhrLast)} bpm`]]), art: art.threads, ring: art.pulse }) },
+  { id: 'sleep', name: 'Sleep', scheme: 'dusk', layout: 'dial', when: (s) => s.w.sleep.nights >= 7, make: ({ w }) => { const ring = art.nights(w); return { label: 'Asleep a night', big: clockHm(w.sleep.avg), after: 'hours', say: `Your latest nights, the last one lit. To bed around ${clockOf(w.sleep.bed)}, up around ${clockOf(w.sleep.wake)}.`, story: `You slept *${hm(w.sleep.avg)}* a night, from about *${clockOf(w.sleep.bed)}* to *${clockOf(w.sleep.wake)}*.`, stats: few([['Bed', clockOf(w.sleep.bed)], ['Up', clockOf(w.sleep.wake)], ['7 h or more', `${nf(w.sleep.sevenPlus)} nights`]]), art: art.alone(ring), ring }; } },
+  { id: 'steps', name: 'Steps', scheme: 'aurora', layout: 'poster', when: (s) => s.w.steps.days >= 7, make: ({ w, rows }) => { const ring = art.spiral(rows, (d) => Math.min(1, (d.steps ?? 0) / 22000), (d) => (d.steps ?? 0) >= 10000); return { label: 'Total steps', big: short(w.steps.total), say: `A dot a day, from the middle out. The ${w.steps.tenK} lit ones passed 10,000.`, story: `*${short(w.steps.total)}* steps, about *${nf(w.steps.avg)}* a day. You passed 10,000 on *${w.steps.tenK}* of them.`, stats: few([['A day', nf(w.steps.avg)], ['Over 10,000', `${w.steps.tenK} days`], w.steps.best && ['Best day', nf(w.steps.best.steps ?? 0)]]), art: art.alone(ring, 0.03), ring }; } },
+  { id: 'ridges', name: 'Landscape', scheme: 'paper', layout: 'poster', when: (s) => s.w.hours > 10, make: ({ w }) => ({ label: `${span(w)}, month by month`, big: nf(w.activeDays), after: 'days', say: `January is at the back, December at the front. Taller means more hours, and ${MONTHS[w.bestMonth]} is lit.`, story: `You were out on *${nf(w.activeDays)} days*. *${MONTHS[w.bestMonth]}* was the high point, with *${nf(w.months[w.bestMonth])} hours*.`, stats: few([['Peak', MONTHS[w.bestMonth]], ['In it', `${nf(w.months[w.bestMonth])} h`], ['Days active', nf(w.activeDays)]]), art: art.ridges(w.months), ring: art.petals(w.months, MONTHS.map((m) => m[0]), w.bestMonth) }) },
+  { id: 'longest', name: 'Longest', scheme: 'crimson', layout: 'dial', when: (s) => !!s.w.longest, make: ({ w }) => { const a = w.longest!, ring = art.watchArc(a), km = a.distanceM / 1000; return { label: `Longest ${NOUN[a.sport] ?? 'session'}`, big: clockHm(a.durationS / 3600), after: 'hours', say: `From ${clockOf((a.start % 86400000) / 60000)} to ${clockOf((a.start % 86400000) / 60000 + a.durationS / 60)} on ${dateLabel(a.start)}.${km > 0.5 ? ` You covered ${nf(km, 1)} km.` : ''}`, story: `On *${dateLabel(a.start)}* you kept going for *${hm(a.durationS / 3600)}*${km > 0.5 ? ` and covered *${nf(km, 1)} km*` : ''}.`, stats: few([km > 0.5 && ['Distance', `${nf(km, 1)} km`], a.avgHr && ['Heart', `${a.avgHr} bpm`], a.ascentM && a.ascentM > 20 && ['Climbed', `${nf(a.ascentM)} m`], a.kcal && ['Burned', `${nf(a.kcal)} kcal`]]), art: art.alone(ring, 0.2), ring }; } },
+  { id: 'insight', name: 'Insight', scheme: 'water', layout: 'journal', when: (s) => s.found.length > 0, make: ({ found }) => { const f = found[0]; return { label: 'What I learned', big: f.title, say: f.tryThis, story: f.title.replace(/(\d[\d½:.]*(?: (?:points|minutes|bpm|hours))?)/g, '*$1*') + '.', stats: few([[f.a.label, f.a.show], [f.b.label, f.b.show]]), art: art.ladders(f), ring: art.versusRing(f) }; } },
+  { id: 'summary', name: 'Summary', scheme: 'crimson', layout: 'tiles', when: (s) => s.w.count > 0, make: ({ w, rows }) => ({ label: span(w), big: w.hours < 10 ? clockHm(w.hours) : nf(w.hours), after: 'hours', say: `On ${nf(w.activeDays)} days, mostly ${sportsWord(w)}.`, story: `*${nf(w.hours)} hours*, *${nf(w.count)} sessions*, *${nf(w.km)} km*. Mostly ${sportsWord(w)}.`, stats: basics(w), art: art.alone(art.around(rows, w), 0.3), ring: art.around(rows, w) }) },
 ];
 
-// ------------------------------------------------------------------ layout
+// ------------------------------------------------------------------ layouts
 
 let grain: HTMLCanvasElement | undefined;
 function grainTile() {
@@ -255,38 +127,126 @@ function outline(c: CanvasRenderingContext2D, shape: Shape, b: Box) {
   else c.rect(x, y, w, h);
 }
 
-/** Draws a poster to fill the canvas, whatever its pixel size. */
-export function drawPoster(el: HTMLCanvasElement, poster: Poster, src: Source, look: Look, time = 0) {
-  const c = el.getContext('2d')!, { scheme: s, format: f, shape } = look, W = f.w, H = f.h, k = el.width / W, p = new Pen(c, s), wide = W > H;
-  c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H);
-  const full = shape === 'full', edge = 44, b: Box = full ? { x: 0, y: 0, w: W, h: H } : { x: edge, y: edge, w: W - edge * 2, h: H - edge - 118 };
+const veils = new Map<string, number>();
+type Ctx = { p: Pen; t: Content; look: Look; b: Box; wide: boolean; key: string };
+
+/** Lays just enough of the ground colour under a box for the words on it to read at 4.5 to 1. */
+function veil(k: Ctx, b: Box, feather: number, want = 4.6, tag = '', ink = k.p.s.ink) {
+  const { p } = k, id = `${k.key}${tag}${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.w)},${Math.round(b.h)}`;
+  if (k.look.only === 'sticker') return;
+  let a = veils.get(id); if (a === undefined) { a = veilFor(p.c, b, ink, p.s.colors[0], want); if (p.dark && a > 0) a = Math.min(0.96, a + 0.05); if (veils.size > 900) veils.clear(); veils.set(id, a); }
+  if (a <= 0) return;
+  const hex = Math.round(a * 255).toString(16).padStart(2, '0'), c = p.c, y0 = b.y - feather, y1 = b.y + b.h + feather, g = c.createLinearGradient(0, y0, 0, y1), f = feather / (y1 - y0), col = p.s.colors[0];
+  g.addColorStop(0, col + '00'); g.addColorStop(f, col + hex); g.addColorStop(1 - f, col + hex); g.addColorStop(1, col + '00'); c.fillStyle = g;
+  if (k.wide && tag !== 'f') { c.save(); c.globalAlpha = a; c.fillStyle = p.ramp(b.x + b.w * 0.85, 0, b.x + b.w * 1.25, 0, col, col + '00'); c.fillRect(k.b.x, k.b.y, b.x + b.w * 1.25 - k.b.x, k.b.h); c.restore(); } else c.fillRect(k.b.x, y0, k.b.w, y1 - y0);
+}
+
+/** A number with its unit beside it, sitting on a baseline. Returns its height. */
+function number(k: Ctx, x: number, base: number, w: number, h: number, align: 'left' | 'center' = 'left', draw = true) {
+  const { p, t } = k; let f = p.fit(t.big, w, h), gap = 0, uw = 0, us = 0;
+  if (t.after) { for (let i = 0; i < 6; i++) { us = Math.max(34, f.size * 0.4); p.big(us); uw = p.width(t.after); gap = f.size * 0.1; if (f.w + gap + uw <= w) break; f = p.fit(t.big, (w - gap - uw) * 0.99, h); } }
+  if (draw) { const all = f.w + (t.after ? gap + uw : 0), at = align === 'center' ? x - all / 2 : x - f.size * 0.02; p.big(f.size); p.text(t.big, at, base); if (t.after) { p.big(us); p.text(t.after, at + f.w + gap, base, 'left', p.s.accent); } }
+  return { up: f.up, down: Math.max(f.down, t.after && /[gjpqy]/.test(t.after) ? us * 0.22 : 0) };
+}
+
+/** The headline, however long: a number, a word, or a sentence over several lines. */
+function headline(k: Ctx, x: number, bottom: number, w: number, h: number, draw = true) {
+  const { p, t } = k; if (t.big.length < 12 || !t.big.includes(' ')) { const f = number(k, x, 0, w, h, 'left', false), base = bottom - f.down; if (draw) number(k, x, base, w, h); return f.up + f.down; }
+  let size = h * 0.8, ls: string[] = []; for (; size > 44; size -= 4) { p.big(size); ls = p.lines(t.big, w); if (ls.length * size * 1.02 <= Math.max(h, size * 2.1) && ls.every((l) => p.width(l) <= w)) break; }
+  if (draw) ls.forEach((l, i) => p.text(l, x, bottom - size * 0.2 - (ls.length - 1 - i) * size * 1.02)); return ls.length * size * 1.02;
+}
+
+function label(k: Ctx, t: string, x: number, y: number, w: number, align: CanvasTextAlign = 'left', size = 40, color = k.p.s.ink) { const { p } = k; p.font(size, 700); while (size > 22 && p.width(t) > w) p.font(--size, 700); p.text(t[0].toUpperCase() + t.slice(1), x, y, align, color); }
+
+function statRow(k: Ctx, b: Box, n = 3) {
+  const { p } = k, list = k.t.stats.slice(0, n), w = b.w / list.length;
+  list.forEach(([name, v], i) => { const x = b.x + i * w; if (i) p.line(x, b.y + 4, x, b.y + b.h - 4, 2.5, p.s.ink, 0.45); const left = x + (i ? 26 : 0), room = w - (i ? 40 : 20); const f = p.fit(v, room, 58); p.text(v, left, b.y + f.up + 4); p.font(34, 600); let s = 34; while (p.width(name) > room && s > 20) p.font(--s, 600); p.text(name, left, b.y + b.h - 4); });
+}
+
+function dial(k: Ctx, area: Box) {
+  const { p, t, look, wide } = k, small = !wide && area.h < 900, word = !t.open && t.big.length < 12, bottom = area.y + area.h;
+  p.font(46, 550); const n = look.words ? Math.min(word ? 4 : 2, p.lines(t.say, area.w).length) : 0, under = 118 + 62 + (n ? n * 57 + 17 : 0) + 56 + (word ? 0 : headline(k, 0, 0, area.w, area.h > 1200 ? 170 : 110, false) + 14);
+  const r = wide ? Math.min(area.h / 2, area.w * 0.27) : small ? area.h * 0.37 : Math.min(area.w / 2 + 34, (area.h - under - (area.h > 1200 ? 126 : 60)) / 2), x = wide ? area.x + area.w - r : area.x + area.w / 2, cy = wide ? area.y + area.h / 2 : area.y + r + (small ? 50 : area.h > 1200 ? 96 : 30), hole = r * 0.47;
+  if (look.only !== 'sticker') p.disc(x, cy, r * 1.12, p.glowRamp(x, cy, r * 0.2, r * 1.12, p.s.colors[0] + (p.dark ? 'd9' : 'c0'), p.s.colors[0] + (p.dark ? 'b8' : '99'), p.s.colors[0] + '00'));
+  t.ring(p, x, cy, r, hole);
+  if (word) {
+    if (look.only !== 'sticker') p.disc(x, cy, hole * 0.98, p.s.colors[0], p.dark ? 0.55 : 0.5);
+    const f = p.fit(t.big, hole * 1.62, hole * 0.62); p.text(t.big, x, cy + f.up / 2 - (t.after ? hole * 0.1 : 0), 'center'); if (t.after) { p.big(Math.max(34, hole * 0.24)); p.text(t.after, x, cy + f.up / 2 + hole * 0.28, 'center', p.s.accent); }
+  }
+  if (small) { // square: the corners are free, so the name goes in one
+    const at: Box = { x: area.x, y: area.y - 40, w: area.w * 0.36, h: 60 }; veil(k, at, 40); p.font(40, 700); p.lines(t.label[0].toUpperCase() + t.label.slice(1), area.w * 0.3).forEach((l, i) => p.text(l, area.x, area.y + i * 46));
+    veil(k, { x: area.x, y: bottom - 124, w: area.w, h: 124 }, 40);
+    if (word) statRow(k, { x: area.x, y: bottom - 112, w: area.w, h: 112 }); else headline(k, area.x, bottom, area.w, 104); return;
+  }
+  const side: Box = wide ? { x: area.x, y: area.y, w: area.w - r * 2 - 80, h: area.h } : area, say = look.words ? (p.font(46, 550), p.lines(t.say, side.w).slice(0, wide || word ? 4 : 2)) : [];
+  if (wide) veil(k, { ...side, y: area.y + area.h * 0.3, h: area.h * 0.7 }, 60); else veil(k, { x: area.x, y: cy + r + 30, w: area.w, h: bottom - cy - r - 30 }, 70);
+  let y = bottom; if (t.stats.length) { statRow(k, { x: side.x, y: y - 118, w: side.w, h: 118 }, wide ? 2 : 3); y -= 118 + 62; }
+  if (word && !wide) y = Math.min(y, cy + r + (area.h > 1200 ? 130 : 84) + 74 + (say.length - 1) * 57); // sit close under the dial
+  if (say.length) { p.font(46, 550); say.forEach((l, i) => p.text(l, side.x, y - (say.length - 1 - i) * 57)); y -= (say.length - 1) * 57 + 74; }
+  if (!word) y -= headline(k, side.x, y + 10, side.w, wide ? 190 : area.h > 1200 ? 170 : 110) + 24;
+  label(k, t.label, side.x, y, side.w, 'left', word ? 56 : 44);
+}
+
+function poster(k: Ctx, area: Box) {
+  const { p, t, look, wide } = k, w = wide ? area.w * 0.45 : area.w, tall = area.h > 1200, size = tall || wide ? 48 : 42, lead = size * 1.22; let y = area.y + area.h; p.font(size, 550);
+  const ls = look.words ? p.lines(t.say, w) : [], h = wide ? 330 : tall ? 380 : area.h > 900 ? 230 : 170, foot = (ls.length ? (ls.length - 1) * lead + size + 34 : 0) + headline(k, area.x, 0, w, h, false) + 30 + 44;
+  t.art(p, wide ? { x: area.x + area.w * 0.5, y: area.y, w: area.w * 0.5, h: area.h } : { x: area.x, y: area.y, w: area.w, h: area.h - foot - (tall ? 56 : 26) });
+  veil(k, { x: area.x, y: y - foot, w, h: foot }, wide ? 60 : 46);
+  if (ls.length) { p.font(size, 550); y -= (ls.length - 1) * lead; ls.forEach((l, i) => p.text(l, area.x, y + i * lead)); y -= size + 34; }
+  y -= headline(k, area.x, y, w, h) + 30; label(k, t.label, area.x, y, w, 'left', 46);
+}
+
+function tiles(k: Ctx, area: Box) {
+  const { p, t, look, wide } = k, g = 20, r = 34, solid = look.only === 'sticker' ? 0.92 : p.dark ? 0.8 : 0.84, fill = p.s.colors[0], put = (b: Box, a = solid) => { p.tile(b, r, fill, a); p.c.save(); p.c.strokeStyle = p.s.ink; p.c.globalAlpha *= 0.22; p.c.lineWidth = 2.5; p.c.beginPath(); p.c.roundRect(b.x, b.y, b.w, b.h, r); p.c.stroke(); p.c.restore(); };
+  const stats = t.stats.slice(0, 4), rowsN = Math.ceil(stats.length / 2), small = !wide && area.h < 900, statH = wide ? (area.h - g * (rowsN - 1) - (look.words ? 190 + g : 0)) / rowsN : small ? 136 : area.h < 1200 ? 160 : 214, say = look.words && !small ? (wide ? 190 : 170) : 0;
+  const hero: Box = wide ? { x: area.x, y: area.y, w: area.w * 0.55, h: area.h } : { x: area.x, y: area.y, w: area.w, h: area.h - rowsN * (statH + g) - (say ? say + g : 0) }; put(hero);
+  const pad = 40, headH = Math.min(hero.h * 0.25, 190);
+  label(k, t.label, hero.x + pad, hero.y + pad + 34, hero.w - pad * 2, 'left', 40);
+  const used = headline(k, hero.x + pad, hero.y + hero.h - pad, hero.w - pad * 2, headH);
+  p.c.save(); p.c.beginPath(); p.c.roundRect(hero.x, hero.y, hero.w, hero.h, r); p.c.clip(); t.art(p, { x: hero.x + pad, y: hero.y + pad + 66, w: hero.w - pad * 2, h: hero.h - used - pad * 2 - 100 }); p.c.restore();
+  const sx = wide ? hero.x + hero.w + g : area.x, sw = wide ? area.w - hero.w - g : area.w; let y = wide ? area.y : hero.y + hero.h + g;
+  stats.forEach(([name, v], i) => { const last = stats.length % 2 && i === stats.length - 1, b: Box = { x: sx + (i % 2) * ((sw + g) / 2), y: y + Math.floor(i / 2) * (statH + g), w: last ? sw : (sw - g) / 2, h: statH }, hot = i === 0; if (hot) p.tile(b, r, p.s.accent); else put(b); const ink = hot ? (p.dark ? p.s.colors[0] : '#ffffff') : p.s.ink; p.fit(v, b.w - 64, Math.min(78, statH - (small ? 80 : 110))); p.text(v, b.x + 32, b.y + b.h - (small ? 24 : 34), 'left', ink); p.font(small ? 30 : 34, 650); p.text(name, b.x + 32, b.y + (small ? 42 : 58), 'left', ink); });
+  if (say) { const b: Box = { x: sx, y: area.y + area.h - say, w: sw, h: say }; put(b); let s = 40, ls: string[]; do { p.font(s, 550); ls = p.lines(t.say, b.w - 72); } while (ls.length * s * 1.25 > say - 44 && --s > 26); ls.forEach((l, i) => p.text(l, b.x + 36, b.y + say / 2 + s * 0.34 + (i - (ls.length - 1) / 2) * s * 1.25)); }
+}
+
+function journal(k: Ctx, area: Box) {
+  const { p, t, wide } = k, w = wide ? area.w * 0.52 : area.w, words = t.story.split(/(\*[^*]+\*)/).flatMap((s) => s.split(' ').length && s.startsWith('*') ? (s.length < 12 ? [s.slice(1, -1)] : s.slice(1, -1).split(' ')).map((x) => ({ x, hot: true })) : s.split(/(?= )/).flatMap((q) => q.split(' ')).map((x) => ({ x, hot: false }))).filter((s) => s.x);
+  // punctuation straight after a number stays with it
+  const units: Array<Array<{ x: string; hot: boolean }>> = []; for (const q of words) if (!q.hot && /^[.,]$/.test(q.x[0]) && units.length) { units[units.length - 1].push({ x: q.x, hot: false }); } else units.push([q]);
+  const room = wide ? area.h : area.h * 0.54; let size = wide ? 112 : area.h > 1200 ? 128 : 92, lines: typeof units[] = [];
+  const set = (hot: boolean) => p.big(hot ? size * 1.06 : size), wide1 = (u: typeof units[number]) => u.reduce((s, q) => { set(q.hot); return s + p.width(q.x); }, 0), sp = () => size * 0.27;
+  for (; size > 34; size -= 3) { lines = []; let cur: typeof units = [], at = 0; for (const u of units) { const uw = wide1(u); if (cur.length && at + sp() + uw > w) { lines.push(cur); cur = []; at = 0; } at += (cur.length ? sp() : 0) + uw; cur.push(u); } lines.push(cur); if (lines.length * size * 1.16 <= room && lines.every((l) => l.reduce((s, u) => s + wide1(u) + sp(), -sp()) <= w)) break; }
+  const h = lines.length * size * 1.16, top = area.y + 70, draw: Box = wide ? { x: area.x + area.w * 0.56, y: area.y, w: area.w * 0.44, h: area.h } : { x: area.x, y: top + h + 60, w: area.w, h: area.h - h - 130 };
+  veil(k, { x: area.x, y: area.y, w, h: h + 80 }, 90); veil(k, { x: area.x, y: area.y + 60, w, h: h + 20 }, 60, 3.6, 'a', p.s.accent); label(k, t.label, area.x, area.y + 34, w, 'left', 40);
+  lines.forEach((l, i) => { let x = area.x; const y = top + size + i * size * 1.16; for (const u of l) { for (const q of u) { set(q.hot); const tw = p.width(q.x); if (q.hot) p.text(q.x, x, y, 'left', p.s.accent); else p.text(q.x, x, y); x += tw; } x += sp(); } });
+  if (draw.h > 160) t.art(p, draw);
+}
+
+/** Each layout has its own typeface. Backward's 3 is hard to make out when it's the whole headline, so those go to Gulax. */
+export function autoFace(item: Poster, src: Source, look: Pick<Look, 'unit'>, layout: LayoutId) {
+  const id = LAYOUTS.find((l) => l.id === layout)!.face; return faceById(id === 'backout' && /3/.test(item.make(src, look.unit).big) ? 'gulax' : id);
+}
+
+/** Draws a picture to fill the canvas, whatever its pixel size. */
+export function drawPoster(el: HTMLCanvasElement, item: Poster, src: Source, look: Look, time = 0) {
+  const c = el.getContext('2d')!, { scheme: s, format: f, shape, only } = look, W = f.w, H = f.h, scale = el.width / W, layout = look.layout ?? item.layout;
+  const face = look.face ?? autoFace(item, src, look, layout), p = new Pen(c, s, face), wide = W > H, full = shape === 'full' || !!only;
+  c.setTransform(scale, 0, 0, scale, 0, 0); c.clearRect(0, 0, W, H);
+  const edge = 44, b: Box = full ? { x: 0, y: 0, w: W, h: H } : { x: edge, y: edge, w: W - edge * 2, h: H - edge - 118 };
   if (!full) { c.fillStyle = s.frame; c.fillRect(0, 0, W, H + 3); }
-  c.save(); outline(c, shape, b); c.clip();
-  paintBackground(c, s, b.x, b.y, b.w, b.h + (full ? 3 : 0), look.seed, time, k);
-  if (look.photo) {
-    const ph = look.photo, z = Math.max(b.w / ph.width, b.h / ph.height); c.save(); if (!p.dark) c.globalCompositeOperation = 'multiply';
-    c.drawImage(ph, b.x + (b.w - ph.width * z) / 2, b.y + (b.h - ph.height * z) / 2, ph.width * z, ph.height * z); c.restore();
-    const g = wide ? c.createLinearGradient(b.x, 0, b.x + b.w, 0) : c.createLinearGradient(0, b.y + b.h, 0, b.y); g.addColorStop(0, s.colors[0] + 'f2'); g.addColorStop(0.45, s.colors[0] + '99'); g.addColorStop(1, s.colors[0] + '40'); c.fillStyle = g; c.fillRect(b.x, b.y, b.w, b.h);
+  c.save(); outline(c, full ? 'full' : shape, b); c.clip();
+  if (only !== 'sticker') {
+    paintBackground(c, s, b.x, b.y, b.w, b.h + (full ? 3 : 0), look.seed, time, scale);
+    if (look.photo) { const ph = look.photo, z = Math.max(b.w / ph.width, b.h / ph.height); c.save(); if (!p.dark) c.globalCompositeOperation = 'multiply'; c.drawImage(ph, b.x + (b.w - ph.width * z) / 2, b.y + (b.h - ph.height * z) / 2, ph.width * z, ph.height * z); c.restore(); }
   }
-
-  const text = poster.make(src, look.unit), M = full ? 84 : 64, foot = full ? 150 : 70;
-  const top = b.y + (shape === 'arch' ? (wide ? 90 : 190) : shape === 'dip' ? b.h * 0.11 + 60 : 110), inner: Box = { x: b.x + M, y: top, w: b.w - M * 2, h: b.y + b.h - foot - top };
-  const col = wide ? inner.w * 0.44 : inner.w;
-  let y = inner.y + inner.h;
-  if (look.words) { p.font(44, "text", 600); const ls = p.lines(text.say, col); y -= (ls.length - 1) * 54; ls.forEach((t, i) => p.text(t, inner.x, y + i * 54)); y -= 70; }
-  if (text.headline) { const size = H < 1200 ? 92 : 124; p.font(size, 'tall'); const ls = p.lines(text.big, col); y -= (ls.length - 1) * size * 0.98; ls.forEach((t, i) => p.text(t, inner.x, y + i * size * 0.98)); y -= size * 0.74; }
-  else {
-    const low = /[gjpqy,]/.test(text.big + (text.after ?? '')); const after = text.after ? ` ${text.after}` : '', max = wide ? 430 : H > 1500 ? 470 : H > 1200 ? 330 : 250; let size = max; p.font(size, 'tall');
-    while (p.c.measureText(text.big + after).width > col) p.font((size -= 4), 'tall');
-    if (low) y -= size * 0.17;
-    p.text(text.big, inner.x - size * 0.02, y); const bw = p.c.measureText(text.big).width; if (after) p.text(after, inner.x + bw, y, 'left', s.ink, 0.62); y -= size * 0.735;
+  if (only !== 'background') {
+    const t = item.make(src, look.unit, look.hideEnds), M = full ? 84 : 64, foot = full ? 150 : 70, top = b.y + (shape === 'arch' && !full ? (wide ? 90 : 190) : shape === 'dip' && !full ? b.h * 0.11 + 60 : H > 1500 ? 130 : 84), area: Box = { x: b.x + M, y: top, w: b.w - M * 2, h: b.y + b.h - foot - top };
+    const k: Ctx = { p, t, look, b, wide, key: `${item.id}${s.id}${f.id}${shape}${look.seed}${layout}${face.id}${look.words}${look.unit}${look.photo ? `${look.photo.width}x${look.photo.height}` : ''}${t.big}${t.say.length}` };
+    ({ dial, poster, tiles, journal })[layout](k, area);
+    c.restore(); c.save();
+    const fy = H - (full ? 62 : 46), fx = full ? M : edge + 8; if (full) veil(k, { x: fx, y: fy - 34, w: W - fx * 2, h: 48 }, 30, 4.6, 'f');
+    p.font(32, 700); p.text(look.name?.trim() ? look.name.trim() : 'splits', fx, fy); p.font(30, 550); p.text([src.w.sample ? 'sample data' : span(src.w), look.name?.trim() && 'splits'].filter(Boolean).join('  ·  '), W - fx, fy, 'right');
   }
-  let cap = 32; const label = text.label; p.font(cap, 'wide', 700); while (cap > 18 && p.c.measureText(label.toUpperCase()).width + label.length * cap * 0.09 > col) p.font(--cap, 'wide', 700);
-  y -= 34; p.caps(label, inner.x, y, cap); y -= cap + (H > 1500 ? 70 : 44);
-  text.art?.(p, wide ? { x: inner.x + inner.w * 0.5, y: inner.y, w: inner.w * 0.5, h: inner.h } : { x: inner.x, y: inner.y, w: inner.w, h: y - inner.y });
   c.restore();
-
-  const fy = H - (full ? 62 : 46), fx = full ? M : edge + 8;
-  p.font(34, 'wide', 800); p.text('splits', fx, fy); p.font(26, 'text', 500); p.text(src.w.sample ? 'sample data' : span(src.w), W - fx, fy, 'right', s.ink, 0.75);
-  c.save(); c.globalCompositeOperation = 'overlay'; c.globalAlpha = 0.13; const pat = c.createPattern(grainTile(), 'repeat')!; pat.setTransform(new DOMMatrix().scale(1.4)); c.fillStyle = pat; c.fillRect(0, 0, W, H + 3); c.restore();
+  if (only !== 'sticker') { c.save(); c.globalCompositeOperation = 'overlay'; c.globalAlpha = 0.13; const pat = c.createPattern(grainTile(), 'repeat')!; pat.setTransform(new DOMMatrix().scale(1.4)); c.fillStyle = pat; c.fillRect(0, 0, W, H + 3); c.restore(); }
 }
