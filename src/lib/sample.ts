@@ -1,7 +1,8 @@
 // A made-up year for a made-up athlete, so the cards can be tried before an
 // export arrives. Deterministic: the same "random" year every time.
 
-import type { Activity, Dataset, Day, Sleep, Sport } from './types';
+import type { Activity, Dataset, Day, Route, Sleep, Sport } from './types';
+import { measure } from './gpx';
 import { isoDay } from './ingest';
 
 function rng(seed: number) {
@@ -44,7 +45,7 @@ export function sampleYear(year = 2026, until = Date.UTC(2026, 11, 18)): Dataset
     if (dow === 6 && r() < 0.8) plan.push(['run', 5.5 + r() * 1.5]);
     if ([2, 4].includes(dow) && r() < 0.75) plan.push(['strength', 18 + r() * 1.5]);
     if (dow === 0 && r() < 0.65) plan.push(['ride', 6.4 + r() * 2]);
-    if (dow === 0 && r() < 0.25) plan.push(['hike', 7 + r()]);
+    if (dow === 0 && r() < 0.25 && !plan.length) plan.push(['hike', 7 + r()]);
     if (r() < 0.08) plan.push(['yoga', 20 + r() * 2]);
     if (r() < 0.05) plan.push(['swim', 7 + r()]);
     if (r() < 0.09) plan.push(['walk', 18 + r() * 2]);
@@ -81,5 +82,18 @@ export function sampleYear(year = 2026, until = Date.UTC(2026, 11, 18)): Dataset
     });
     trainedYesterday = plan.some(([sport]) => sport !== 'yoga' && sport !== 'walk');
   }
-  return { activities, days, sleeps, files: ['sample year'], sample: true };
+  return { activities, days, sleeps, routes: sampleRoutes(activities), files: ['sample year'], sample: true };
+}
+
+/** Made-up loops out at sea, each as long as the session it stands for. */
+function sampleRoutes(activities: Activity[]): Route[] {
+  const r = rng(21), far = activities.filter((a) => a.distanceM > 4000 && a.sport !== 'swim').sort((a, b) => b.durationS - a.durationS).slice(0, 30);
+  return far.map((a) => {
+    const n = 260, k = [2, 3, 5, 8, 13].map((f) => [f, r() * 7, (0.5 + r() * 0.5) / f ** 0.9]), squash = 0.5 + r() * 0.5, turn = r() * 6.3;
+    const shape = Array.from({ length: n }, (_, i) => { const t = (i / (n - 1)) * 2 * Math.PI, q = 1 + 0.75 * k.reduce((s, [f, o, v]) => s + v * Math.sin(f * t + o), 0) * 0.8, x = q * Math.cos(t), y = q * Math.sin(t) * squash; return [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn)]; });
+    let len = 0; shape.forEach((p, i) => { if (i) len += Math.hypot(p[0] - shape[i - 1][0], p[1] - shape[i - 1][1]); });
+    const m = a.distanceM / len / 111195, climb = (a.ascentM ?? 0) / 2.4;
+    const points = shape.map(([x, y], i): [number, number, number] => { const t = i / (n - 1); return [0.5 + y * m, -0.5 + x * m, 20 + climb * (Math.sin(Math.PI * t) ** 1.5 * 1.6 + 0.35 * Math.sin(t * 17 + turn) ** 2)]; });
+    return { name: '', sport: a.sport, start: a.start, durationS: a.durationS, points, ...measure(points) };
+  });
 }

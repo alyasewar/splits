@@ -36,10 +36,23 @@ export type Sleep = {
   score?: number;
 };
 
+/** Where one session went: latitude, longitude and height, in order. */
+export type Route = {
+  name: string;
+  sport: Sport;
+  start?: number; // wall clock
+  durationS?: number;
+  points: Array<[number, number, number]>; // height is NaN when the file has none
+  distanceM: number;
+  ascentM: number;
+  highM?: number;
+};
+
 export type Dataset = {
   activities: Activity[];
   days: Day[];
   sleeps: Sleep[];
+  routes: Route[];
   files: string[];
   sample?: boolean;
 };
