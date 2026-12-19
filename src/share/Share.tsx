@@ -6,7 +6,7 @@ import { SCHEMES, type Scheme } from './shader';
 import { Swatch } from './Swatch';
 import './share.css';
 
-const OUTLINE: Record<Shape, string> = { full: 'M3 2h18v28H3z', rounded: 'M9 2h6a6 6 0 0 1 6 6v16a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z', arch: 'M3 30V11a9 9 0 0 1 18 0v19z', dip: 'M3 2c4 0 4 5 9 5s5-5 9-5v28H3z' };
+const OUTLINE: Record<Shape, string> = { full: 'M3 2h18v28H3z', rounded: 'M9 2h6a6 6 0 0 1 6 6v16a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z', arch: 'M3 30V11a9 9 0 0 1 18 0v19z', dip: 'M3 2c4 0 4 5 9 5s5-5 9-5v28H3z', circle: 'M12 7a9 9 0 1 0 0 18a9 9 0 1 0 0-18z' };
 
 // One small drawing per layout.
 const PLAN: Record<LayoutId, React.ReactNode> = {

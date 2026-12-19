@@ -14,13 +14,15 @@ import { faceById, Pen, veilFor, type Box, type Face } from './pen';
 import { paintBackground, type Scheme } from './shader';
 
 export { fontsReady, FACES, type Face } from './pen';
-export type Shape = 'full' | 'rounded' | 'arch' | 'dip';
+export type Shape = 'full' | 'rounded' | 'arch' | 'dip' | 'circle';
 export type Format = { id: string; name: string; w: number; h: number };
 export const FORMATS: Format[] = [
   { id: 'story', name: 'Story', w: 1080, h: 1920 }, { id: 'portrait', name: 'Portrait', w: 1080, h: 1350 },
   { id: 'square', name: 'Square', w: 1080, h: 1080 }, { id: 'wide', name: 'Wide', w: 1920, h: 1080 },
 ];
-export const SHAPES: Array<{ id: Shape; name: string }> = [{ id: 'full', name: 'Full' }, { id: 'rounded', name: 'Rounded' }, { id: 'arch', name: 'Arch' }, { id: 'dip', name: 'Dip' }];
+export const SHAPES: Array<{ id: Shape; name: string }> = [
+  { id: 'full', name: 'Full' }, { id: 'rounded', name: 'Rounded' }, { id: 'arch', name: 'Arch' }, { id: 'dip', name: 'Dip' }, { id: 'circle', name: 'Circle' },
+];
 export type LayoutId = 'dial' | 'poster' | 'tiles' | 'journal';
 export const LAYOUTS: Array<{ id: LayoutId; name: string; face: string }> = [{ id: 'dial', name: 'Dial', face: 'uncut' }, { id: 'poster', name: 'Poster', face: 'basteleur' }, { id: 'tiles', name: 'Tiles', face: 'allo' }, { id: 'journal', name: 'Journal', face: 'feroniapi' }];
 
@@ -124,11 +126,12 @@ function outline(c: CanvasRenderingContext2D, shape: Shape, b: Box) {
   if (shape === 'rounded') c.roundRect(x, y, w, h, 90);
   else if (shape === 'arch') { const r = Math.min(w / 2, h * 0.42); c.moveTo(x, y + h); c.lineTo(x, y + r); c.ellipse(x + w / 2, y + r, w / 2, r, 0, Math.PI, 2 * Math.PI); c.lineTo(x + w, y + h); c.closePath(); }
   else if (shape === 'dip') { const d = h * 0.11; c.moveTo(x, y); c.bezierCurveTo(x + w * 0.22, y, x + w * 0.24, y + d, x + w / 2, y + d); c.bezierCurveTo(x + w * 0.76, y + d, x + w * 0.78, y, x + w, y); c.lineTo(x + w, y + h); c.lineTo(x, y + h); c.closePath(); }
+  else if (shape === 'circle') { c.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, Math.PI * 2); c.closePath(); }
   else c.rect(x, y, w, h);
 }
 
 const veils = new Map<string, number>();
-type Ctx = { p: Pen; t: Content; look: Look; b: Box; wide: boolean; key: string };
+type Ctx = { p: Pen; t: Content; look: Look; b: Box; wide: boolean; circle: boolean; key: string };
 
 /** Lays just enough of the ground colour under a box for the words on it to read at 4.5 to 1. */
 function veil(k: Ctx, b: Box, feather: number, want = 4.6, tag = '', ink = k.p.s.ink) {
@@ -164,16 +167,23 @@ function statRow(k: Ctx, b: Box, n = 3) {
 }
 
 function dial(k: Ctx, area: Box) {
-  const { p, t, look, wide } = k, small = !wide && area.h < 900, word = !t.open && t.big.length < 12, bottom = area.y + area.h;
+  const { p, t, look, wide, circle } = k, small = !wide && area.h < 900, word = !t.open && t.big.length < 12, bottom = area.y + area.h;
   p.font(46, 550); const n = look.words ? Math.min(word ? 4 : 2, p.lines(t.say, area.w).length) : 0, under = 118 + 62 + (n ? n * 57 + 17 : 0) + 56 + (word ? 0 : headline(k, 0, 0, area.w, area.h > 1200 ? 170 : 110, false) + 14);
-  const r = wide ? Math.min(area.h / 2, area.w * 0.27) : small ? area.h * 0.37 : Math.min(area.w / 2 + 34, (area.h - under - (area.h > 1200 ? 126 : 60)) / 2), x = wide ? area.x + area.w - r : area.x + area.w / 2, cy = wide ? area.y + area.h / 2 : area.y + r + (small ? 50 : area.h > 1200 ? 96 : 30), hole = r * 0.47;
+  const r = wide ? Math.min(area.h / 2, area.w * 0.27) : circle ? area.h * 0.34 : small ? area.h * 0.37 : Math.min(area.w / 2 + 34, (area.h - under - (area.h > 1200 ? 126 : 60)) / 2), x = wide ? area.x + area.w - r : area.x + area.w / 2, cy = wide ? area.y + area.h / 2 : area.y + r + (circle ? 46 : small ? 50 : area.h > 1200 ? 96 : 30), hole = r * 0.47;
   if (look.only !== 'sticker') p.disc(x, cy, r * 1.12, p.glowRamp(x, cy, r * 0.2, r * 1.12, p.s.colors[0] + (p.dark ? 'd9' : 'c0'), p.s.colors[0] + (p.dark ? 'b8' : '99'), p.s.colors[0] + '00'));
   t.ring(p, x, cy, r, hole);
   if (word) {
     if (look.only !== 'sticker') p.disc(x, cy, hole * 0.98, p.s.colors[0], p.dark ? 0.55 : 0.5);
     const f = p.fit(t.big, hole * 1.62, hole * 0.62); p.text(t.big, x, cy + f.up / 2 - (t.after ? hole * 0.1 : 0), 'center'); if (t.after) { p.big(Math.max(34, hole * 0.24)); p.text(t.after, x, cy + f.up / 2 + hole * 0.28, 'center', p.s.accent); }
   }
-  if (small) { // square: the corners are free, so the name goes in one
+  if (small) {
+    if (circle) {
+      veil(k, { x: area.x, y: area.y - 6, w: area.w, h: 46 }, 28);
+      label(k, t.label, area.x + area.w / 2, area.y + 24, area.w * 0.85, 'center', 34);
+      veil(k, { x: area.x, y: bottom - 110, w: area.w, h: 110 }, 34);
+      if (word) statRow(k, { x: area.x, y: bottom - 102, w: area.w, h: 102 }); else headline(k, area.x, bottom, area.w, 96);
+      return;
+    }
     const at: Box = { x: area.x, y: area.y - 40, w: area.w * 0.36, h: 60 }; veil(k, at, 40); p.font(40, 700); p.lines(t.label[0].toUpperCase() + t.label.slice(1), area.w * 0.3).forEach((l, i) => p.text(l, area.x, area.y + i * 46));
     veil(k, { x: area.x, y: bottom - 124, w: area.w, h: 124 }, 40);
     if (word) statRow(k, { x: area.x, y: bottom - 112, w: area.w, h: 112 }); else headline(k, area.x, bottom, area.w, 104); return;
@@ -188,24 +198,24 @@ function dial(k: Ctx, area: Box) {
 }
 
 function poster(k: Ctx, area: Box) {
-  const { p, t, look, wide } = k, w = wide ? area.w * 0.45 : area.w, tall = area.h > 1200, size = tall || wide ? 48 : 42, lead = size * 1.22; let y = area.y + area.h; p.font(size, 550);
-  const ls = look.words ? p.lines(t.say, w) : [], h = wide ? 330 : tall ? 380 : area.h > 900 ? 230 : 170, foot = (ls.length ? (ls.length - 1) * lead + size + 34 : 0) + headline(k, area.x, 0, w, h, false) + 30 + 44;
-  t.art(p, wide ? { x: area.x + area.w * 0.5, y: area.y, w: area.w * 0.5, h: area.h } : { x: area.x, y: area.y, w: area.w, h: area.h - foot - (tall ? 56 : 26) });
-  veil(k, { x: area.x, y: y - foot, w, h: foot }, wide ? 60 : 46);
-  if (ls.length) { p.font(size, 550); y -= (ls.length - 1) * lead; ls.forEach((l, i) => p.text(l, area.x, y + i * lead)); y -= size + 34; }
-  y -= headline(k, area.x, y, w, h) + 30; label(k, t.label, area.x, y, w, 'left', 46);
+  const { p, t, look, wide, circle } = k, w = wide ? area.w * 0.45 : area.w, tall = area.h > 1200, size = circle ? 32 : tall || wide ? 48 : 42, lead = size * 1.22; let y = area.y + area.h; p.font(size, 550);
+  const ls = look.words ? p.lines(t.say, w).slice(0, circle ? 2 : 99) : [], h = wide ? 330 : tall ? 380 : circle ? 132 : area.h > 900 ? 230 : 170, foot = (ls.length ? (ls.length - 1) * lead + size + 28 : 0) + headline(k, area.x, 0, w, h, false) + 26 + (circle ? 36 : 44);
+  t.art(p, wide ? { x: area.x + area.w * 0.5, y: area.y, w: area.w * 0.5, h: area.h } : { x: area.x, y: area.y, w: area.w, h: area.h - foot - (tall ? 56 : 22) });
+  veil(k, { x: area.x, y: y - foot, w, h: foot }, wide ? 60 : 42);
+  if (ls.length) { p.font(size, 550); y -= (ls.length - 1) * lead; ls.forEach((l, i) => p.text(l, area.x, y + i * lead)); y -= size + 28; }
+  y -= headline(k, area.x, y, w, h) + 26; label(k, t.label, area.x, y, w, 'left', circle ? 34 : 46);
 }
 
 function tiles(k: Ctx, area: Box) {
-  const { p, t, look, wide } = k, g = 20, r = 34, solid = look.only === 'sticker' ? 0.92 : p.dark ? 0.8 : 0.84, fill = p.s.colors[0], put = (b: Box, a = solid) => { p.tile(b, r, fill, a); p.c.save(); p.c.strokeStyle = p.s.ink; p.c.globalAlpha *= 0.22; p.c.lineWidth = 2.5; p.c.beginPath(); p.c.roundRect(b.x, b.y, b.w, b.h, r); p.c.stroke(); p.c.restore(); };
-  const stats = t.stats.slice(0, 4), rowsN = Math.ceil(stats.length / 2), small = !wide && area.h < 900, statH = wide ? (area.h - g * (rowsN - 1) - (look.words ? 190 + g : 0)) / rowsN : small ? 136 : area.h < 1200 ? 160 : 214, say = look.words && !small ? (wide ? 190 : 170) : 0;
+  const { p, t, look, wide, circle } = k, g = circle ? 14 : 20, r = circle ? 24 : 34, solid = look.only === 'sticker' ? 0.92 : p.dark ? 0.8 : 0.84, fill = p.s.colors[0], put = (b: Box, a = solid) => { p.tile(b, r, fill, a); p.c.save(); p.c.strokeStyle = p.s.ink; p.c.globalAlpha *= 0.22; p.c.lineWidth = 2.5; p.c.beginPath(); p.c.roundRect(b.x, b.y, b.w, b.h, r); p.c.stroke(); p.c.restore(); };
+  const stats = t.stats.slice(0, 4), rowsN = Math.ceil(stats.length / 2), small = !wide && area.h < 900, statH = wide ? (area.h - g * (rowsN - 1) - (look.words ? 190 + g : 0)) / rowsN : circle ? 112 : small ? 136 : area.h < 1200 ? 160 : 214, say = look.words && !small ? (wide ? 190 : 170) : 0;
   const hero: Box = wide ? { x: area.x, y: area.y, w: area.w * 0.55, h: area.h } : { x: area.x, y: area.y, w: area.w, h: area.h - rowsN * (statH + g) - (say ? say + g : 0) }; put(hero);
-  const pad = 40, headH = Math.min(hero.h * 0.25, 190);
-  label(k, t.label, hero.x + pad, hero.y + pad + 34, hero.w - pad * 2, 'left', 40);
+  const pad = circle ? 24 : 40, headH = Math.min(hero.h * 0.25, circle ? 120 : 190);
+  label(k, t.label, hero.x + pad, hero.y + pad + (circle ? 26 : 34), hero.w - pad * 2, 'left', circle ? 30 : 40);
   const used = headline(k, hero.x + pad, hero.y + hero.h - pad, hero.w - pad * 2, headH);
-  p.c.save(); p.c.beginPath(); p.c.roundRect(hero.x, hero.y, hero.w, hero.h, r); p.c.clip(); t.art(p, { x: hero.x + pad, y: hero.y + pad + 66, w: hero.w - pad * 2, h: hero.h - used - pad * 2 - 100 }); p.c.restore();
+  p.c.save(); p.c.beginPath(); p.c.roundRect(hero.x, hero.y, hero.w, hero.h, r); p.c.clip(); t.art(p, { x: hero.x + pad, y: hero.y + pad + (circle ? 48 : 66), w: hero.w - pad * 2, h: hero.h - used - pad * 2 - (circle ? 68 : 100) }); p.c.restore();
   const sx = wide ? hero.x + hero.w + g : area.x, sw = wide ? area.w - hero.w - g : area.w; let y = wide ? area.y : hero.y + hero.h + g;
-  stats.forEach(([name, v], i) => { const last = stats.length % 2 && i === stats.length - 1, b: Box = { x: sx + (i % 2) * ((sw + g) / 2), y: y + Math.floor(i / 2) * (statH + g), w: last ? sw : (sw - g) / 2, h: statH }, hot = i === 0; if (hot) p.tile(b, r, p.s.accent); else put(b); const ink = hot ? (p.dark ? p.s.colors[0] : '#ffffff') : p.s.ink; p.fit(v, b.w - 64, Math.min(78, statH - (small ? 80 : 110))); p.text(v, b.x + 32, b.y + b.h - (small ? 24 : 34), 'left', ink); p.font(small ? 30 : 34, 650); p.text(name, b.x + 32, b.y + (small ? 42 : 58), 'left', ink); });
+  stats.forEach(([name, v], i) => { const last = stats.length % 2 && i === stats.length - 1, b: Box = { x: sx + (i % 2) * ((sw + g) / 2), y: y + Math.floor(i / 2) * (statH + g), w: last ? sw : (sw - g) / 2, h: statH }, hot = i === 0; if (hot) p.tile(b, r, p.s.accent); else put(b); const ink = hot ? (p.dark ? p.s.colors[0] : '#ffffff') : p.s.ink; p.fit(v, b.w - (circle ? 42 : 64), Math.min(circle ? 56 : 78, statH - (circle ? 62 : small ? 80 : 110))); p.text(v, b.x + (circle ? 20 : 32), b.y + b.h - (circle ? 18 : small ? 24 : 34), 'left', ink); p.font(circle ? 24 : small ? 30 : 34, 650); p.text(name, b.x + (circle ? 20 : 32), b.y + (circle ? 34 : small ? 42 : 58), 'left', ink); });
   if (say) { const b: Box = { x: sx, y: area.y + area.h - say, w: sw, h: say }; put(b); let s = 40, ls: string[]; do { p.font(s, 550); ls = p.lines(t.say, b.w - 72); } while (ls.length * s * 1.25 > say - 44 && --s > 26); ls.forEach((l, i) => p.text(l, b.x + 36, b.y + say / 2 + s * 0.34 + (i - (ls.length - 1) / 2) * s * 1.25)); }
 }
 
@@ -230,9 +240,10 @@ export function autoFace(_item: Poster, _src: Source, _look: Pick<Look, 'unit'>,
 /** Draws a picture to fill the canvas, whatever its pixel size. */
 export function drawPoster(el: HTMLCanvasElement, item: Poster, src: Source, look: Look, time = 0) {
   const c = el.getContext('2d')!, { scheme: s, format: f, shape, only } = look, W = f.w, H = f.h, scale = el.width / W, layout = look.layout ?? item.layout;
-  const face = look.face ?? autoFace(item, src, look, layout), p = new Pen(c, s, face), wide = W > H, full = shape === 'full' || !!only;
+  const face = look.face ?? autoFace(item, src, look, layout), p = new Pen(c, s, face), full = shape === 'full' || !!only, circle = shape === 'circle' && !full, wide = W > H && !circle;
   c.setTransform(scale, 0, 0, scale, 0, 0); c.clearRect(0, 0, W, H);
-  const edge = 44, b: Box = full ? { x: 0, y: 0, w: W, h: H } : { x: edge, y: edge, w: W - edge * 2, h: H - edge - 118 };
+  const edge = 44, availW = W - edge * 2, availH = H - edge - 118, D = Math.min(availW, availH);
+  const b: Box = full ? { x: 0, y: 0, w: W, h: H } : circle ? { x: (W - D) / 2, y: edge + (availH - D) / 2, w: D, h: D } : { x: edge, y: edge, w: availW, h: availH };
   if (!full) { c.fillStyle = s.frame; c.fillRect(0, 0, W, H + 3); }
   c.save(); outline(c, full ? 'full' : shape, b); c.clip();
   if (only !== 'sticker') {
@@ -240,8 +251,10 @@ export function drawPoster(el: HTMLCanvasElement, item: Poster, src: Source, loo
     if (look.photo) { const ph = look.photo, z = Math.max(b.w / ph.width, b.h / ph.height); c.save(); if (!p.dark) c.globalCompositeOperation = 'multiply'; c.drawImage(ph, b.x + (b.w - ph.width * z) / 2, b.y + (b.h - ph.height * z) / 2, ph.width * z, ph.height * z); c.restore(); }
   }
   if (only !== 'background') {
-    const t = item.make(src, look.unit, look.hideEnds), M = full ? 84 : 64, foot = full ? 150 : 70, top = b.y + (shape === 'arch' && !full ? (wide ? 90 : 190) : shape === 'dip' && !full ? b.h * 0.11 + 60 : H > 1500 ? 130 : 84), area: Box = { x: b.x + M, y: top, w: b.w - M * 2, h: b.y + b.h - foot - top };
-    const k: Ctx = { p, t, look, b, wide, key: `${item.id}${s.id}${f.id}${shape}${look.seed}${layout}${face.id}${look.words}${look.unit}${look.photo ? `${look.photo.width}x${look.photo.height}` : ''}${t.big}${t.say.length}` };
+    const t = item.make(src, look.unit, look.hideEnds), M = full ? 84 : 64, foot = full ? 150 : 70, top = b.y + (shape === 'arch' && !full ? (wide ? 90 : 190) : shape === 'dip' && !full ? b.h * 0.11 + 60 : H > 1500 ? 130 : 84);
+    const inset = Math.round(b.w * 0.168);
+    const area: Box = circle ? { x: b.x + inset, y: b.y + inset, w: b.w - inset * 2, h: b.h - inset * 2 } : { x: b.x + M, y: top, w: b.w - M * 2, h: b.y + b.h - foot - top };
+    const k: Ctx = { p, t, look, b, wide, circle, key: `${item.id}${s.id}${f.id}${shape}${look.seed}${layout}${face.id}${look.words}${look.unit}${look.photo ? `${look.photo.width}x${look.photo.height}` : ''}${t.big}${t.say.length}` };
     ({ dial, poster, tiles, journal })[layout](k, area);
     c.restore(); c.save();
     const fy = H - (full ? 62 : 46), fx = full ? M : edge + 8; if (full) veil(k, { x: fx, y: fy - 34, w: W - fx * 2, h: 48 }, 30, 4.6, 'f');

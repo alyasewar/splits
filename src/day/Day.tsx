@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DOW, hm, MONTHS, pace, SPORT_LABEL } from '../lib/wrap';
 import { groupOf, median, type DayRow } from '../lib/year';
 import { daySentence, dur, nf } from '../lib/say';
@@ -21,11 +21,19 @@ export function Day({ rows, index, onIndex }: { rows: DayRow[]; index: number; o
   const d = new Date(day.t);
   const rhr = rangeOf(rows, index, (r) => r.rhr), batt = rangeOf(rows, index, (r) => r.battery);
   const strip = useRef<HTMLDivElement>(null);
+  const mounted = useRef(false);
+  const [hoveredAct, setHoveredAct] = useState<number | null>(null);
   const from = Math.max(0, Math.min(rows.length - 21, index - 13)), shown = rows.slice(from, from + 21);
 
   useEffect(() => {
+    setHoveredAct(null);
     const el = strip.current?.querySelector<HTMLElement>('[aria-current]');
-    if (el && strip.current) strip.current.scrollLeft = el.offsetLeft - strip.current.clientWidth / 2 + el.clientWidth / 2;
+    if (el && strip.current) {
+      const target = el.offsetLeft - strip.current.clientWidth / 2 + el.clientWidth / 2;
+      const smooth = mounted.current && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      strip.current.scrollTo({ left: target, behavior: smooth ? 'smooth' : 'auto' });
+    }
+    mounted.current = true;
   }, [index]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -53,30 +61,38 @@ export function Day({ rows, index, onIndex }: { rows: DayRow[]; index: number; o
       </div>
 
       <section className="face-main">
-        <DayDial day={day} usual={usual} />
+        <DayDial day={day} usual={usual} hoveredAct={hoveredAct} onHoverAct={setHoveredAct} />
         <div className="told">
           <div className="step">
             <button onClick={() => onIndex(index - 1)} disabled={index === 0} aria-label="Day before">←</button>
             <button onClick={() => onIndex(index + 1)} disabled={index === rows.length - 1} aria-label="Day after">→</button>
             <span>{DOW[(d.getUTCDay() + 6) % 7]}</span>
           </div>
-          <h1>{d.getUTCDate()} {MONTHS[d.getUTCMonth()]}</h1>
-          <p className="sentence">{daySentence(day, usual)}</p>
-          {day.acts.length > 0 && (
-            <ul className="did">
-              {day.acts.map((a) => (
-                <li key={`${a.start}${a.sport}`} style={{ ['--c' as string]: INK[groupOf(a.sport)] }}>
-                  <b>{a.name || SPORT_LABEL[a.sport]}</b>
-                  <span>{[new Date(a.start).toISOString().slice(11, 16), dur(a.durationS), a.sport === 'run' && a.distanceM > 1000 && pace(a.durationS / (a.distanceM / 1000)), a.avgHr && `${Math.round(a.avgHr)} bpm`, a.ascentM && a.ascentM >= 50 && `${nf(a.ascentM)} m up`].filter(Boolean).join('  ')}</span>
-                </li>
+          <div className="day-copy" key={day.date}>
+            <h1>{d.getUTCDate()} {MONTHS[d.getUTCMonth()]}</h1>
+            <p className="sentence">{daySentence(day, usual)}</p>
+            {day.acts.length > 0 && (
+              <ul className="did">
+                {day.acts.map((a, idx) => (
+                  <li
+                    key={`${a.start}${a.sport}`}
+                    className={hoveredAct === idx ? 'hot' : ''}
+                    style={{ ['--c' as string]: INK[groupOf(a.sport)] }}
+                    onPointerEnter={() => setHoveredAct(idx)}
+                    onPointerLeave={() => setHoveredAct(null)}
+                  >
+                    <b>{a.name || SPORT_LABEL[a.sport]}</b>
+                    <span>{[new Date(a.start).toISOString().slice(11, 16), dur(a.durationS), a.sport === 'run' && a.distanceM > 1000 && pace(a.durationS / (a.distanceM / 1000)), a.avgHr && `${Math.round(a.avgHr)} bpm`, a.ascentM && a.ascentM >= 50 && `${nf(a.ascentM)} m up`].filter(Boolean).join('  ')}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <ul className="key">
+              {([['Moving', INK.heart, day.minutes, usual.minutes ?? 45, dur(day.minutes * 60)], ['Steps', INK.steps, day.steps, usual.steps, nf(day.steps ?? 0)], ['Sleep', INK.sleep, day.sleepH, usual.sleepH, hm(day.sleepH ?? 0)]] as const).map(([k, c, v, of, show]) => v !== undefined && (
+                <li key={k} style={{ ['--c' as string]: c }}><span>{k}</span><b>{show}</b>{of !== undefined && <small>{Math.round((v / of) * 100)}% of usual</small>}</li>
               ))}
             </ul>
-          )}
-          <ul className="key">
-            {([['Moving', INK.heart, day.minutes, usual.minutes ?? 45, dur(day.minutes * 60)], ['Steps', INK.steps, day.steps, usual.steps, nf(day.steps ?? 0)], ['Sleep', INK.sleep, day.sleepH, usual.sleepH, hm(day.sleepH ?? 0)]] as const).map(([k, c, v, of, show]) => v !== undefined && (
-              <li key={k} style={{ ['--c' as string]: c }}><span>{k}</span><b>{show}</b>{of !== undefined && <small>{Math.round((v / of) * 100)}% of usual</small>}</li>
-            ))}
-          </ul>
+          </div>
         </div>
       </section>
 
