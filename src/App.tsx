@@ -113,11 +113,22 @@ const SHOWCASE: Array<{ id: string; label: string; scheme: string; layout: Layou
   { id: 'insight', label: 'Journal', scheme: 'paper', layout: 'journal', face: 'feroniapi' },
 ];
 
+type Pose = { x: number; y: number; r: number; s: number; o: number; b: number; z: number };
+const POSES: Record<number, Pose> = {
+  0: { x: 0, y: 0, r: 0, s: 1, o: 1, b: 1, z: 3 },
+  1: { x: 142, y: 8, r: 8, s: 0.86, o: 0.76, b: 0.78, z: 2 },
+  2: { x: 0, y: 18, r: 0, s: 0.72, o: 0, b: 0.6, z: 0 },
+  3: { x: -142, y: 8, r: -8, s: 0.86, o: 0.72, b: 0.74, z: 1 },
+};
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const SLOT_NAME = ['front', 'right', 'back', 'left'] as const;
+
 function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) => void; onSample: (posterId?: string) => void; status: string | null; error: string | null }) {
   const [over, setOver] = useState(false);
   const [active, setActive] = useState(0);
   const [dragX, setDragX] = useState(0);
-  const swipeStart = useRef<{ id: number; x: number } | null>(null);
+  const [swiping, setSwiping] = useState(false);
+  const swipe = useRef<{ id: number; x: number; lastX: number; lastT: number; vx: number; moved: number } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const src = useMemo<Source>(() => {
     const d = sampleYear(), p = periodsFor(d)[0], all = allDays(d), rows = dayRows(d, p);
@@ -125,31 +136,37 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
   }, []);
 
   const pickFace = (id: string): Face | undefined => FACES.find((f) => f.id === id);
-  const step = (dir: number) => setActive((n) => (n + dir + SHOWCASE.length) % SHOWCASE.length);
-  const prevIdx = (active + SHOWCASE.length - 1) % SHOWCASE.length;
-  const nextIdx = (active + 1) % SHOWCASE.length;
-  const deck = [
-    { idx: prevIdx, slot: 'left' as const },
-    { idx: nextIdx, slot: 'right' as const },
-    { idx: active, slot: 'front' as const },
-  ];
+  const N = SHOWCASE.length;
+  const step = (dir: number) => setActive((n) => (n + dir + N) % N);
+  const progress = Math.max(-1, Math.min(1, dragX / 190));
 
   const onDeckDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button.left, button.right')) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    swipeStart.current = { id: e.pointerId, x: e.clientX };
+    swipe.current = { id: e.pointerId, x: e.clientX, lastX: e.clientX, lastT: e.timeStamp, vx: 0, moved: 0 };
+    setSwiping(true);
   };
   const onDeckMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!swipeStart.current || swipeStart.current.id !== e.pointerId) return;
-    setDragX(Math.max(-140, Math.min(140, e.clientX - swipeStart.current.x)));
+    const s = swipe.current;
+    if (!s || s.id !== e.pointerId) return;
+    const dt = Math.max(1, e.timeStamp - s.lastT);
+    s.vx = (e.clientX - s.lastX) / dt;
+    s.lastX = e.clientX;
+    s.lastT = e.timeStamp;
+    const dx = e.clientX - s.x;
+    s.moved = Math.max(s.moved, Math.abs(dx));
+    setDragX(Math.max(-210, Math.min(210, dx)));
   };
   const onDeckUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!swipeStart.current || swipeStart.current.id !== e.pointerId) return;
-    const dx = e.clientX - swipeStart.current.x;
-    swipeStart.current = null;
+    const s = swipe.current;
+    if (!s || s.id !== e.pointerId) return;
+    const dx = e.clientX - s.x;
+    const vx = s.vx;
+    swipe.current = null;
+    setSwiping(false);
     setDragX(0);
-    if (dx < -45) step(1);
-    else if (dx > 45) step(-1);
+    if (dx < -48 || (vx < -0.35 && dx < -16)) step(1);
+    else if (dx > 48 || (vx > 0.35 && dx > 16)) step(-1);
   };
 
   return (
@@ -205,24 +222,39 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
 
           <section className="showcase" aria-label="Swipeable poster deck">
             <div
-              className={`deck${dragX ? ' swiping' : ''}`}
+              className={`deck${swiping ? ' swiping' : ''}`}
               onPointerDown={onDeckDown}
               onPointerMove={onDeckMove}
               onPointerUp={onDeckUp}
               onPointerCancel={onDeckUp}
-              style={{ '--dx': `${dragX}px`, '--rot': `${dragX * 0.055}deg` } as React.CSSProperties}
             >
-              {deck.map(({ idx, slot }) => {
-                const c = SHOWCASE[idx];
+              {SHOWCASE.map((c, idx) => {
+                const rel = (idx - active + N) % N;
+                const slot = SLOT_NAME[rel];
+                const targetRel = progress === 0 ? rel : (rel + (progress < 0 ? N - 1 : 1)) % N;
+                const t = Math.abs(progress);
+                const A = POSES[rel], B = POSES[targetRel];
+                const style = {
+                  '--x': `${lerp(A.x, B.x, t)}px`,
+                  '--y': `${lerp(A.y, B.y, t)}px`,
+                  '--r': `${lerp(A.r, B.r, t)}deg`,
+                  '--s': lerp(A.s, B.s, t),
+                  '--o': lerp(A.o, B.o, t),
+                  '--b': lerp(A.b, B.b, t),
+                  zIndex: t > 0.45 ? B.z : A.z,
+                } as React.CSSProperties;
                 const poster = POSTERS.find((p) => p.id === c.id)!;
                 return (
                   <button
                     key={c.id}
                     type="button"
                     className={`deck-card ${slot}`}
-                    onClick={() => { if (slot !== 'front') setActive(idx); }}
-                    aria-label={slot === 'front' ? `${c.label} poster — swipe to switch` : `Switch to ${c.label} poster`}
-                    aria-pressed={slot === 'front'}
+                    style={style}
+                    tabIndex={rel === 2 ? -1 : 0}
+                    aria-hidden={rel === 2 || undefined}
+                    onClick={() => { if (rel !== 0 && rel !== 2) setActive(idx); }}
+                    aria-label={rel === 0 ? `${c.label} poster — swipe to switch` : `Switch to ${c.label} poster`}
+                    aria-pressed={rel === 0}
                   >
                     <PosterView
                       poster={poster}
@@ -237,8 +269,8 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
                         layout: c.layout,
                         face: pickFace(c.face),
                       }}
-                      width={slot === 'front' ? 296 : 256}
-                      live={slot === 'front'}
+                      width={296}
+                      live={rel === 0 && !swiping}
                     />
                   </button>
                 );

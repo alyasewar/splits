@@ -24,7 +24,7 @@ const Arc = ({ c, r, from, to, w, color, round = true, opacity }: { c: number; r
   <path d={arc(c, r, from, to)} fill="none" stroke={color} strokeWidth={w} strokeLinecap={round ? 'round' : 'butt'} opacity={opacity} />;
 
 /** A whole day on one face: the hours round the edge, three rings against your usual inside. */
-export function DayDial({ day, usual }: { day: DayRow; usual: Usual }) {
+export function DayDial({ day, usual, hoveredAct, onHoverAct }: { day: DayRow; usual: Usual; hoveredAct?: number | null; onHoverAct?: (i: number | null) => void }) {
   const id = useId(), C = 250;
   const s = day.sleep;
   const a0 = s ? clockAngle(s.start) : 0, sweep = s ? ((s.end - s.start) / 86400000) * 360 : 0;
@@ -57,15 +57,34 @@ export function DayDial({ day, usual }: { day: DayRow; usual: Usual }) {
       <circle cx={C} cy={C} r="185" fill="none" stroke="#fff" strokeOpacity="0.07" strokeWidth="24" />
       {s && <Arc c={C} r={185} from={a0} to={a0 + sweep} w={24} color={INK.sleep} />}
       {s && sweep > 60 && <text className="on-arc"><textPath href={`#${id}s`}>asleep {hm(day.sleepH ?? 0)}</textPath></text>}
-      {day.acts.map((a) => { const g = groupOf(a.sport), from = clockAngle(a.start); return <Arc key={`${a.start}${a.sport}`} c={C} r={185} from={from} to={from + Math.max(1.5, (a.durationS / 86400) * 360)} w={24} color={INK[g]} />; })}
+      {day.acts.map((a, idx) => {
+        const g = groupOf(a.sport), from = clockAngle(a.start), hot = hoveredAct === idx;
+        return (
+          <path
+            key={`${a.start}${a.sport}`}
+            d={arc(C, 185, from, from + Math.max(2, (a.durationS / 86400) * 360))}
+            fill="none"
+            stroke={INK[g]}
+            strokeWidth={hot ? 29 : 24}
+            strokeLinecap="round"
+            opacity={hoveredAct != null && !hot ? 0.45 : 1}
+            className="act-arc"
+            onPointerEnter={() => onHoverAct?.(idx)}
+            onPointerLeave={() => onHoverAct?.(null)}
+          />
+        );
+      })}
       {rings.map((r, i) => {
-        const R = 152 - i * 19, share = r.v && r.of ? r.v / r.of : 0, [hx, hy] = at(C, R, Math.min(1, share) * 360);
+        const R = 152 - i * 19, share = r.v && r.of ? r.v / r.of : 0, clamped = Math.min(1, share), extra = Math.max(0, Math.min(0.99, share - 1));
         return (
           <g key={r.color}>
             <circle cx={C} cy={C} r={R} fill="none" stroke={r.color} strokeOpacity="0.18" strokeWidth="13" />
-            {share > 0.01 && <Arc c={C} r={R} from={0} to={Math.min(1, share) * 360} w={13} color={r.color} />}
-            {share > 0.01 && <><circle cx={hx} cy={hy} r="9" fill={r.color} filter={`url(#${id}l)`} /><circle cx={hx} cy={hy} r="3.6" fill="#fff" /></>}
-            {share > 1.02 && <Arc c={C} r={R} from={0} to={Math.min(0.99, share - 1) * 360} w={4} color="#fff" opacity={0.85} />}
+            <circle cx={C} cy={C} r={R} fill="none" stroke={r.color} strokeWidth="13" strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - clamped} opacity={clamped > 0.01 ? 1 : 0} transform={`rotate(-90 ${C} ${C})`} className="ring-arc" />
+            <g className="ring-tip" style={{ transform: `rotate(${clamped * 360}deg)`, opacity: clamped > 0.01 ? 1 : 0 }}>
+              <circle cx={C} cy={C - R} r="9" fill={r.color} filter={`url(#${id}l)`} />
+              <circle cx={C} cy={C - R} r="3.6" fill="#fff" />
+            </g>
+            <circle cx={C} cy={C} r={R} fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - extra} opacity={extra > 0.02 ? 0.85 : 0} transform={`rotate(-90 ${C} ${C})`} className="ring-arc" />
           </g>
         );
       })}
@@ -105,14 +124,22 @@ export function SleepFace({ day, note }: { day: DayRow; note: ReactNode }) {
 
 /** A three-quarter gauge with your own lowest and highest of the year at its ends. */
 export function GaugeFace({ name, color, v, lo, hi, usual, unit, note }: { name: string; color: string; v: number; lo: number; hi: number; usual?: number; unit: string; note: ReactNode }) {
+  const norm = Math.max(0, Math.min(1, (v - lo) / Math.max(1, hi - lo)));
   const pos = (x: number) => -130 + Math.max(0, Math.min(1, (x - lo) / Math.max(1, hi - lo))) * 260;
-  const [x, y] = at(110, 93, pos(v)), [l, ly] = at(110, 93, -130), [h, hy] = at(110, 93, 130);
+  const [l, ly] = at(110, 93, -130), [h, hy] = at(110, 93, 130);
+  const track = arc(110, 93, -130, 130);
   return (
     <Face name={name} color={color} value={String(Math.round(v))} unit={unit} note={note}>
-      <Arc c={110} r={93} from={-130} to={130} w={13} color={color} opacity={0.22} />
-      <Arc c={110} r={93} from={-130} to={pos(v)} w={13} color={color} />
-      {usual !== undefined && (() => { const [a, b] = at(110, 80, pos(usual)), [c, d] = at(110, 72, pos(usual)); return <line x1={a} y1={b} x2={c} y2={d} stroke="#fff" strokeWidth="3" strokeLinecap="round" />; })()}
-      <circle cx={x} cy={y} r="9.500" fill="#fff" stroke="#0a0a0c" strokeWidth="3" />
+      <path d={track} fill="none" stroke={color} strokeWidth="13" strokeLinecap="round" opacity={0.22} />
+      <path d={track} fill="none" stroke={color} strokeWidth="13" strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - norm} className="ring-arc" />
+      {usual !== undefined && (
+        <g className="gauge-tip" style={{ transform: `rotate(${pos(usual)}deg)` }}>
+          <line x1="110" y1="30" x2="110" y2="38" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+        </g>
+      )}
+      <g className="gauge-tip" style={{ transform: `rotate(${pos(v)}deg)` }}>
+        <circle cx="110" cy="17" r="9.5" fill="#fff" stroke="#0a0a0c" strokeWidth="3" />
+      </g>
       <text x={l + 8} y={ly + 22} className="f-end" textAnchor="middle">{Math.round(lo)}</text>
       <text x={h - 8} y={hy + 22} className="f-end" textAnchor="middle">{Math.round(hi)}</text>
     </Face>
@@ -124,7 +151,7 @@ export function StepsFace({ steps, usual, note }: { steps: number; usual?: numbe
   const lit = Math.round(Math.min(1, steps / (usual ?? 10000)) * 60);
   return (
     <Face name="Steps" color={INK.steps} value={nf(steps)} unit={usual ? `usually ${nf(usual)}` : undefined} note={note}>
-      {Array.from({ length: 60 }, (_, i) => { const [x0, y0] = at(110, 102, i * 6), [x1, y1] = at(110, 84, i * 6); return <line key={i} x1={x0} y1={y0} x2={x1} y2={y1} stroke={i < lit ? INK.steps : '#fff'} strokeOpacity={i < lit ? 1 : 0.14} strokeWidth="4" strokeLinecap="round" />; })}
+      {Array.from({ length: 60 }, (_, i) => { const [x0, y0] = at(110, 102, i * 6), [x1, y1] = at(110, 84, i * 6); return <line key={i} x1={x0} y1={y0} x2={x1} y2={y1} stroke={i < lit ? INK.steps : '#fff'} strokeOpacity={i < lit ? 1 : 0.14} strokeWidth="4" strokeLinecap="round" className="step-tick" style={{ transitionDelay: `${i * 3}ms` }} />; })}
     </Face>
   );
 }

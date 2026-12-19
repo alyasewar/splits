@@ -154,9 +154,11 @@ button { cursor: pointer; }
   color: #85827c;
 }
 
-/* Frameless swipeable poster deck (zero glass borders) */
+/* Frameless swipeable poster deck (continuous 4-card carousel, zero snap) */
 .showcase { display: flex; flex-direction: column; align-items: center; gap: 22px; }
 .deck {
+  --spread: 1;
+  --deck-scale: 1;
   position: relative;
   width: 100%;
   max-width: 540px;
@@ -176,30 +178,38 @@ button { cursor: pointer; }
   background: #141418;
   overflow: hidden;
   box-shadow: 0 36px 76px -22px rgba(0, 0, 0, 0.88);
-  transition: transform 0.44s cubic-bezier(.2, .88, .25, 1), opacity 0.3s ease, filter 0.3s ease;
+  transform:
+    translate3d(calc(-50% + var(--x, 0px) * var(--spread)), calc(-50% + var(--y, 0px)), 0)
+    rotate(var(--r, 0deg))
+    scale(calc(var(--s, 1) * var(--deck-scale)));
+  opacity: var(--o, 1);
+  filter: brightness(var(--b, 1));
+  will-change: transform, opacity;
+  transition:
+    transform 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.38s ease,
+    filter 0.38s ease;
 }
-.deck.swiping .deck-card.front { transition: none; }
+.deck.swiping .deck-card { transition: none; }
 .deck-card canvas { display: block; pointer-events: none; }
-.deck-card.front {
-  z-index: 3;
-  transform: translate(calc(-50% + var(--dx, 0px)), -50%) rotate(var(--rot, 0deg)) scale(1);
+.deck-card.back { pointer-events: none; }
+.deck-card.left, .deck-card.right { cursor: pointer; }
+.deck:not(.swiping) .deck-card.left:hover {
+  transform:
+    translate3d(calc(-50% - 154px * var(--spread)), calc(-50% + 4px), 0)
+    rotate(-10deg)
+    scale(calc(0.89 * var(--deck-scale)));
+  opacity: 0.96;
+  filter: brightness(0.95);
 }
-.deck-card.left {
-  z-index: 1;
-  transform: translate(-96%, -48%) rotate(-8deg) scale(0.92);
-  opacity: 0.68;
-  filter: brightness(0.74);
-  cursor: pointer;
+.deck:not(.swiping) .deck-card.right:hover {
+  transform:
+    translate3d(calc(-50% + 154px * var(--spread)), calc(-50% + 4px), 0)
+    rotate(10deg)
+    scale(calc(0.89 * var(--deck-scale)));
+  opacity: 0.98;
+  filter: brightness(0.96);
 }
-.deck-card.right {
-  z-index: 2;
-  transform: translate(-4%, -47%) rotate(8deg) scale(0.92);
-  opacity: 0.74;
-  filter: brightness(0.78);
-  cursor: pointer;
-}
-.deck-card.left:hover { opacity: 0.96; filter: brightness(0.95); transform: translate(-101%, -50%) rotate(-10deg) scale(0.94); }
-.deck-card.right:hover { opacity: 0.98; filter: brightness(0.96); transform: translate(1%, -49%) rotate(10deg) scale(0.94); }
 
 .deck-nav { display: flex; align-items: center; gap: 8px; }
 .deck-arrow {
@@ -355,8 +365,8 @@ button { cursor: pointer; }
   .hero { padding: 20px 18px 52px; }
   .features { padding: 48px 18px 20px; }
   .how, .foot { padding-inline: 18px; }
-  .deck { height: 430px; }
-  .deck-card.left { transform: translate(-84%, -48%) rotate(-7deg) scale(0.76); }
-  .deck-card.right { transform: translate(-16%, -47%) rotate(7deg) scale(0.76); }
-  .deck-card.front { transform: translate(calc(-50% + var(--dx, 0px)), -50%) rotate(var(--rot, 0deg)) scale(0.84); }
+  .deck { height: 430px; --spread: 0.58; --deck-scale: 0.84; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck-card { transition: opacity 0.15s ease; }
 }

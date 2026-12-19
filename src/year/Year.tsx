@@ -169,7 +169,10 @@ function Lanes({ rows, group, day, onDay }: { rows: DayRow[]; group: Group | nul
       {outer > 0 && (
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} onPointerDown={at} onPointerMove={(e) => { if (e.pointerType === 'mouse') at(e); }}
           tabIndex={0} role="slider" aria-label="Day" aria-valuemin={0} aria-valuemax={rows.length - 1} aria-valuenow={di} aria-valuetext={longDate(day.date)} onKeyDown={key}>
-          <rect x={x(di)} y={A.top - 6} width={Math.max(2, step)} height={bottom - A.top + 6} className="cursor" />
+          <g className="cursor-g" style={{ transform: `translateX(${x(di)}px)` }}>
+            <rect x={0} y={A.top - 6} width={Math.max(2, step)} height={bottom - A.top + 6} className="cursor" />
+            <line x1={step / 2} x2={step / 2} y1={A.top - 6} y2={bottom} className="cursor-line" />
+          </g>
           {months.map((m) => (
             <g key={m.i}>
               <line x1={x(m.i)} x2={x(m.i)} y1={A.top} y2={bottom} className="month-line" />
@@ -193,8 +196,8 @@ function Lanes({ rows, group, day, onDay }: { rows: DayRow[]; group: Group | nul
             });
           })}
 
-          {hasSleep && <Dots title="Hours asleep, with the two-week average" values={rows.map((r) => r.sleepH)} {...B} x={x} step={step} right={L + plot} unit="h" />}
-          {hasRhr && <Dots title="Resting heart rate, with the two-week average" values={rows.map((r) => r.rhr)} {...C} x={x} step={step} right={L + plot} unit="bpm" />}
+          {hasSleep && <Dots title="Hours asleep, with the two-week average" values={rows.map((r) => r.sleepH)} {...B} x={x} step={step} right={L + plot} unit="h" di={di} />}
+          {hasRhr && <Dots title="Resting heart rate, with the two-week average" values={rows.map((r) => r.rhr)} {...C} x={x} step={step} right={L + plot} unit="bpm" di={di} />}
         </svg>
       )}
       <p className="note">Move along the chart to read any day. With a keyboard, use the arrow keys.</p>
@@ -202,7 +205,7 @@ function Lanes({ rows, group, day, onDay }: { rows: DayRow[]; group: Group | nul
   );
 }
 
-function Dots({ title, values, top, h, x, step, right, unit }: { title: string; values: Array<number | undefined>; top: number; h: number; x: (i: number) => number; step: number; right: number; unit: string }) {
+function Dots({ title, values, top, h, x, step, right, unit, di }: { title: string; values: Array<number | undefined>; top: number; h: number; x: (i: number) => number; step: number; right: number; unit: string; di: number }) {
   const known = values.filter((v): v is number => v !== undefined);
   const lo = Math.floor(Math.min(...known)), hi = Math.ceil(Math.max(...known));
   const y = (v: number) => top + h - ((v - lo) / Math.max(1, hi - lo)) * h;
@@ -214,12 +217,14 @@ function Dots({ title, values, top, h, x, step, right, unit }: { title: string; 
     pen = true;
   });
   const mid = Math.round((lo + hi) / 2);
+  const cur = values[di];
   return (
     <g>
       <text x={0} y={top - 12} className="lane-title">{title}</text>
       {[lo, mid, hi].map((v) => <g key={v}><line x1={0} x2={right} y1={y(v)} y2={y(v)} className="grid-line" /><text x={right + 8} y={y(v) + 4}>{v} {unit}</text></g>)}
       {values.map((v, i) => v !== undefined && <circle key={i} cx={x(i) + step / 2} cy={y(v)} r={1.4} className="faint" />)}
       <path d={d} className="avg" />
+      {cur !== undefined && <circle cx={x(di) + step / 2} cy={y(cur)} r={4} className="cur-dot" />}
     </g>
   );
 }
@@ -275,7 +280,7 @@ function TrendChart({ acts, group, top, onDay }: { acts: Activity[]; group: Grou
         {outer > 0 && (
           <svg width={W} height={H} onPointerMove={(e) => setHover(near(e))} onPointerLeave={() => setHover(null)} onClick={(e) => { const i = near(e as unknown as PointerEvent<SVGSVGElement>); if (i !== null) onDay(isoDay(t.points[i].a.start)); }} role="img" aria-label={`${title}. Every session is listed in the log below.`}>
             {[lo, median(vs), hi].map((v) => <g key={v}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} className="grid-line" /><text x={plot + 8} y={y(v) + 4}>{show(v, m, g)}</text></g>)}
-            {t.points.map((p, i) => <circle key={p.a.start} cx={x(p.a.start)} cy={y(p.v)} r={i === hover ? 6 : 4} fill={GROUP_COLOR[g]} className="dot" />)}
+            {t.points.map((p, i) => <circle key={p.a.start} cx={x(p.a.start)} cy={y(p.v)} r={i === hover ? 6.5 : 4} fill={GROUP_COLOR[g]} opacity={hover !== null && i !== hover ? 0.38 : 1} className="dot" />)}
             {[[first, t.early], [last, t.late]].map(([ps, v], i) => {
               const seg = ps as typeof first;
               return <line key={i} x1={x(seg[0].a.start)} x2={x(seg.at(-1)!.a.start)} y1={y(v as number)} y2={y(v as number)} className="typical" />;
