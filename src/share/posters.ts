@@ -22,7 +22,7 @@ export const FORMATS: Format[] = [
 ];
 export const SHAPES: Array<{ id: Shape; name: string }> = [{ id: 'full', name: 'Full' }, { id: 'rounded', name: 'Rounded' }, { id: 'arch', name: 'Arch' }, { id: 'dip', name: 'Dip' }];
 export type LayoutId = 'dial' | 'poster' | 'tiles' | 'journal';
-export const LAYOUTS: Array<{ id: LayoutId; name: string; face: string }> = [{ id: 'dial', name: 'Dial', face: 'watch' }, { id: 'poster', name: 'Poster', face: 'backout' }, { id: 'tiles', name: 'Tiles', face: 'gulax' }, { id: 'journal', name: 'Journal', face: 'lineal' }];
+export const LAYOUTS: Array<{ id: LayoutId; name: string; face: string }> = [{ id: 'dial', name: 'Dial', face: 'uncut' }, { id: 'poster', name: 'Poster', face: 'basteleur' }, { id: 'tiles', name: 'Tiles', face: 'allo' }, { id: 'journal', name: 'Journal', face: 'feroniapi' }];
 
 export type Look = {
   scheme: Scheme; format: Format; shape: Shape; seed: number; words: boolean; unit: number;
@@ -222,9 +222,9 @@ function journal(k: Ctx, area: Box) {
   if (draw.h > 160) t.art(p, draw);
 }
 
-/** Each layout has its own typeface. Backward's 3 is hard to make out when it's the whole headline, so those go to Gulax. */
-export function autoFace(item: Poster, src: Source, look: Pick<Look, 'unit'>, layout: LayoutId) {
-  const id = LAYOUTS.find((l) => l.id === layout)!.face; return faceById(id === 'backout' && /3/.test(item.make(src, look.unit).big) ? 'gulax' : id);
+/** Each layout has its own typeface. */
+export function autoFace(_item: Poster, _src: Source, _look: Pick<Look, 'unit'>, layout: LayoutId) {
+  return faceById(LAYOUTS.find((l) => l.id === layout)!.face);
 }
 
 /** Draws a picture to fill the canvas, whatever its pixel size. */

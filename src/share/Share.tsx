@@ -93,7 +93,7 @@ export function Share({ src, first, onRoutes, onClose }: { src: Source; first: s
             )}
             <section>
               <h3>Typeface</h3>
-              <div className="faces">{FACES.map((f) => { const on = (face ?? autoFace(item, src, now, layout ?? item.layout)).id === f.id; return <button key={f.id} aria-pressed={on} onClick={() => setFace(face?.id === f.id ? null : f)}><b style={{ fontFamily: f.css }}>7:30</b>{f.name}</button>; })}</div>
+              <div className="faces">{FACES.map((f) => { const on = (face ?? autoFace(item, src, now, layout ?? item.layout)).id === f.id; return <button key={f.id} aria-pressed={on} onClick={() => setFace(face?.id === f.id ? null : f)}><b style={{ fontFamily: f.css, fontWeight: f.weight ?? 600, fontStyle: f.style, letterSpacing: f.track }}>7:30</b>{f.name}</button>; })}</div>
             </section>
             <section>
               <h3>Colour and paper</h3>

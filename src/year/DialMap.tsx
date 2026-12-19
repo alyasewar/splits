@@ -27,9 +27,9 @@ export function DialMap({ acts }: { acts: Activity[] }) {
           return <path key={`${dow}-${hour}`} d={arc(280, 94 + dow * 21, hour * 15 + 1.1, hour * 15 + 13.9)} fill="none" stroke={on ? '#fff' : HEAT[level(n)]} strokeWidth={on ? 20 : 17} onPointerEnter={() => setHover([dow, hour])} onPointerDown={() => setHover([dow, hour])} />;
         }))}
         {Array.from({ length: 8 }, (_, i) => { const a = (i * Math.PI) / 4; return <text key={i} x={280 + 250 * Math.sin(a)} y={280 - 250 * Math.cos(a)} textAnchor="middle" dominantBaseline="central" className="dm-hour">{String(i * 3).padStart(2, '0')}</text>; })}
-        <text x="280" y="268" textAnchor="middle" className="dm-n">{grid[d][h]}</text>
-        <text x="280" y="296" textAnchor="middle" className="dm-sub">{DOW[d]}</text>
-        <text x="280" y="318" textAnchor="middle" className="dm-sub">{h2(h)}</text>
+        <text x="280" y="256" textAnchor="middle" dominantBaseline="central" className="dm-n">{grid[d][h]}</text>
+        <text x="280" y="299" textAnchor="middle" dominantBaseline="central" className="dm-sub">{DOW[d]}</text>
+        <text x="280" y="321" textAnchor="middle" dominantBaseline="central" className="dm-sub">{h2(h)}</text>
       </svg>
       <div>
         <h2>{DOW[best.dow]} at {h2(best.hour)} is your slot</h2>

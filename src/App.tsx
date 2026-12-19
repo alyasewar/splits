@@ -18,13 +18,14 @@ import { Share } from './share/Share';
 const routesIn = (d: Dataset, p: Period): Route[] => d.routes.filter((r) => r.start === undefined || (r.start >= p.from && r.start <= p.to)).sort((a, b) => b.distanceM - a.distanceM);
 
 export function App() {
-  const [data, setData] = useState<Dataset | null>(null);
+  const demo = new URLSearchParams(location.search).get('sample');
+  const [data, setData] = useState<Dataset | null>(() => (demo ? sampleYear() : null));
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [periodKey, setPeriodKey] = useState<string | null>(null);
-  const [view, setView] = useState<'day' | 'year'>('day');
+  const [view, setView] = useState<'day' | 'year'>(() => (demo === 'year' ? 'year' : 'day'));
   const [dayIndex, setDayIndex] = useState<number | null>(null);
-  const [sharing, setSharing] = useState(false);
+  const [sharing, setSharing] = useState(() => demo === 'share');
 
   const periods = useMemo(() => (data ? periodsFor(data) : []), [data]);
   const period = periods.find((p) => p.key === periodKey) ?? periods[0];
