@@ -1,57 +1,29 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { toBlob } from 'html-to-image';
-import { zipSync } from 'fflate';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { readFiles } from './lib/ingest';
 import { sampleYear } from './lib/sample';
-import { periodsFor, wrap, type Wrap } from './lib/wrap';
+import { periodsFor, wrap } from './lib/wrap';
+import { allDays } from './lib/day';
 import type { Dataset } from './lib/types';
-import { CARDS, type CardDef } from './cards/Cards';
+import { CARDS } from './cards/Cards';
 import { Year } from './year/Year';
-
-const W = 360, H = 640;
-
-function Scaled({ scale, children }: { scale: number; children: ReactNode }) {
-  return (
-    <div className="scaled" style={{ width: W * scale, height: H * scale }}>
-      <div style={{ transform: `scale(${scale})`, transformOrigin: '0 0', width: W, height: H }}>{children}</div>
-    </div>
-  );
-}
-
-async function cardBlob(node: HTMLElement) {
-  const blob = await toBlob(node, { pixelRatio: 3, cacheBust: true, width: W, height: H });
-  if (!blob) throw new Error('Could not draw the card');
-  return blob;
-}
-
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
-
-async function shareOrSave(node: HTMLElement, name: string) {
-  const blob = await cardBlob(node);
-  const file = new File([blob], name, { type: 'image/png' });
-  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  if (nav.canShare?.({ files: [file] })) {
-    try { await nav.share({ files: [file] }); return; } catch { /* cancelled: fall through to download */ }
-  }
-  download(blob, name);
-}
+import { Day } from './day/Day';
+import { Scaled } from './share/image';
+import { Share } from './share/Share';
 
 export function App() {
   const [data, setData] = useState<Dataset | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [periodKey, setPeriodKey] = useState<string | null>(null);
-  const [view, setView] = useState<'year' | 'story' | 'grid'>('year');
+  const [view, setView] = useState<'day' | 'year'>('day');
+  const [dayIndex, setDayIndex] = useState<number | null>(null);
+  const [sharing, setSharing] = useState(false);
 
   const periods = useMemo(() => (data ? periodsFor(data) : []), [data]);
   const period = periods.find((p) => p.key === periodKey) ?? periods[0];
   const w = useMemo(() => (data && period ? wrap(data, period) : null), [data, period]);
-  const cards = useMemo(() => (w ? CARDS.filter((c) => c.when(w)) : []), [w]);
+  const rows = useMemo(() => (data ? allDays(data) : []), [data]);
+  const index = dayIndex ?? Math.max(0, rows.length - 1);
 
   const load = useCallback(async (files: File[]) => {
     setError(null);
@@ -63,52 +35,36 @@ export function App() {
         setStatus(null);
         return;
       }
-      setData(d); setPeriodKey(null); setView('year');
+      setData(d); setPeriodKey(null); setView('day'); setDayIndex(null);
     } catch (e) {
       setError(`That file couldn't be read (${(e as Error).message}).`);
     }
     setStatus(null);
   }, []);
 
-  if (!data || !w) return <Landing onFiles={load} onSample={() => { setData(sampleYear()); setView('year'); }} status={status} error={error} />;
+  if (!data || !w) return <Landing onFiles={load} onSample={() => { setData(sampleYear()); setView('day'); setDayIndex(null); }} status={status} error={error} />;
 
-  const controls = (
-    <div className="controls">
-      <select value={period.key} onChange={(e) => setPeriodKey(e.target.value)} aria-label="Period">
-        {periods.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-      </select>
-      <div className="seg">
-        <button onClick={() => setView('year')}>Year</button>
-        <button className={view === 'story' ? 'on' : ''} onClick={() => setView('story')}>Story</button>
-        <button className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')}>All cards</button>
-      </div>
-      <button className="ghost" onClick={() => { setData(null); setPeriodKey(null); }}>Start over</button>
-    </div>
-  );
+  const tab = (id: 'day' | 'year', label: string) => <button aria-current={view === id ? 'page' : undefined} onClick={() => { setView(id); window.scrollTo(0, 0); }}>{label}</button>;
 
-  if (view === 'year') {
-    return (
-      <div className="reader">
-        <header className="reader-bar">
-          <span className="logo"><i />splits</span>
-          <nav aria-label="Views">
-            <button aria-current="page">Year</button>
-            <button onClick={() => setView('story')}>Story</button>
-            <button onClick={() => setView('grid')}>Cards to share</button>
-          </nav>
+  return (
+    <div className={`reader on-${view}`}>
+      <header className="reader-bar">
+        <span className="logo"><i />splits</span>
+        <nav aria-label="Views">{tab('day', 'Day')}{tab('year', 'Year')}</nav>
+        {view === 'year' && (
           <select value={period.key} onChange={(e) => setPeriodKey(e.target.value)} aria-label="Period">
             {periods.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
           </select>
-          <button className="again" onClick={() => { setData(null); setPeriodKey(null); }}>Open another export</button>
-        </header>
-        <Year key={period.key} data={data} w={w} />
-      </div>
-    );
-  }
-
-  return view === 'story'
-    ? <Story key={period.key} w={w} cards={cards} controls={controls} onGrid={() => setView('grid')} />
-    : <Grid w={w} cards={cards} controls={controls} />;
+        )}
+        <button className="again" onClick={() => { setData(null); setPeriodKey(null); }}>Open another export</button>
+        <button className="share-btn" onClick={() => setSharing(true)}>Share</button>
+      </header>
+      {view === 'day'
+        ? <Day rows={rows} index={index} onIndex={setDayIndex} />
+        : <Year key={period.key} data={data} w={w} onDay={(date) => { const i = rows.findIndex((r) => r.date === date); if (i >= 0) { setDayIndex(i); setView('day'); window.scrollTo(0, 0); } }} />}
+      {sharing && <Share w={w} rows={rows} index={index} first={view === 'day' ? 'day' : 'cover'} onClose={() => setSharing(false)} />}
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -131,9 +87,9 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
 
       <main className="hero">
         <section className="hero-copy">
-          <p className="kicker">A year-in-review for your Garmin data</p>
-          <h1>Your year,<br /><em>told in splits.</em></h1>
-          <p className="sub">Drop in your Garmin export and get a story of cards: your distance in marathons, your calories in burgers, the hour you love to move, your longest streak, and what your sleep has to do with your pace. Save any card as an image to share.</p>
+          <p className="kicker">A clearer look at your Garmin data</p>
+          <h1>Every day,<br /><em>on one dial.</em></h1>
+          <p className="sub">Drop in your Garmin export. Each day becomes a 24-hour face with your sleep, your sessions, your steps and your heart on it, next to what's usual for you. Then step back to see the whole year, and share any of it as an image.</p>
 
           <div
             className={`drop${over ? ' over' : ''}`}
@@ -175,163 +131,11 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
         </div>
         <div>
           <span className="num">03</span>
-          <h3>Keep the cards you like</h3>
-          <p>Flip through the story, pick a year or the last twelve months, and save cards as 1080×1920 images for a story or a chat. Close the tab and it's all gone.</p>
+          <h3>Share what you like</h3>
+          <p>Go through it day by day, or a year at a time. The Share button turns a day or a year into 1080×1920 images for a story or a chat. Close the tab and it's all gone.</p>
         </div>
       </section>
       <footer className="foot">Not made by or affiliated with Garmin. Calories, heart rate and sleep figures are your device's estimates. Nothing here is medical advice.</footer>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-
-const DURATION = 7000;
-
-function useFit() {
-  const [scale, setScale] = useState(1);
-  useEffect(() => {
-    const f = () => {
-      const mobile = window.innerWidth < 640;
-      const h = mobile ? window.innerHeight - 140 : window.innerHeight - 170;
-      const w = mobile ? window.innerWidth - 16 : window.innerWidth - 200;
-      setScale(Math.max(0.5, Math.min(h / H, w / W, 1.45)));
-    };
-    f();
-    window.addEventListener('resize', f);
-    return () => window.removeEventListener('resize', f);
-  }, []);
-  return scale;
-}
-
-function Story({ w, cards, controls, onGrid }: { w: Wrap; cards: CardDef[]; controls: ReactNode; onGrid: () => void }) {
-  const [i, setI] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const stillRef = useRef<HTMLDivElement>(null);
-  const scale = useFit();
-  const card = cards[Math.min(i, cards.length - 1)];
-
-  const go = useCallback((d: number) => { setI((x) => Math.max(0, Math.min(cards.length - 1, x + d))); setElapsed(0); }, [cards.length]);
-
-  useEffect(() => {
-    if (paused) return;
-    let raf = 0, last = performance.now();
-    const tick = (t: number) => {
-      setElapsed((e) => {
-        const n = e + (t - last);
-        if (n >= DURATION) {
-          if (i < cards.length - 1) { setI(i + 1); return 0; }
-          setPaused(true); return DURATION;
-        }
-        return n;
-      });
-      last = t;
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [paused, i, cards.length]);
-
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight') go(1);
-      else if (e.key === 'ArrowLeft') go(-1);
-      else if (e.key === ' ') { e.preventDefault(); setPaused((p) => !p); }
-    };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [go]);
-
-  const save = async () => {
-    const node = stillRef.current?.querySelector('.card') as HTMLElement | null;
-    if (!node) return;
-    setBusy(true); setPaused(true);
-    try { await shareOrSave(node, `splits-${w.period.key}-${card.id}.png`); } finally { setBusy(false); }
-  };
-
-  return (
-    <div className="story" style={{ ['--tint' as string]: card.tint }}>
-      <div className="story-bg" />
-      <header className="bar story-bar">
-        <span className="logo"><i />splits</span>
-        {controls}
-      </header>
-
-      <div className="stage">
-        <button className="nav prev" onClick={() => go(-1)} disabled={i === 0} aria-label="Previous card">‹</button>
-        <div className="player" style={{ width: W * scale }}>
-          <div className="progress">
-            {cards.map((c, k) => <i key={c.id} onClick={() => { setI(k); setElapsed(0); }}><b style={{ width: k < i ? '100%' : k === i ? `${(elapsed / DURATION) * 100}%` : '0%' }} /></i>)}
-          </div>
-          <div
-            className="frame" ref={ref}
-            onPointerDown={() => setPaused(true)}
-            onPointerUp={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              const x = (e.clientX - r.left) / r.width;
-              if (e.pointerType !== 'mouse' || e.button === 0) {
-                if (x < 0.3) go(-1); else if (x > 0.7) go(1);
-              }
-              setPaused(false);
-            }}
-          >
-            <Scaled scale={scale}><card.C key={card.id} w={w} live /></Scaled>
-          </div>
-          <div className="still offscreen" ref={stillRef} aria-hidden><card.C w={w} live={false} /></div>
-          <div className="toolbar">
-            <span className="count">{i + 1} / {cards.length} · {card.label}</span>
-            <button onClick={() => setPaused((p) => !p)} aria-label={paused ? 'Play' : 'Pause'}>{paused ? '▶' : '❚❚'}</button>
-            <button className="primary" onClick={save} disabled={busy}>{busy ? 'Drawing…' : 'Save card'}</button>
-            {i === cards.length - 1 && <button onClick={onGrid}>All cards</button>}
-          </div>
-        </div>
-        <button className="nav next" onClick={() => go(1)} disabled={i === cards.length - 1} aria-label="Next card">›</button>
-      </div>
-    </div>
-  );
-}
-
-function Grid({ w, cards, controls }: { w: Wrap; cards: CardDef[]; controls: ReactNode }) {
-  const refs = useRef<Record<string, HTMLDivElement | null>>({});
-  const [busy, setBusy] = useState<string | null>(null);
-  const saveOne = async (id: string) => {
-    const node = refs.current[id]?.querySelector('.card') as HTMLElement | null;
-    if (!node) return;
-    setBusy(id);
-    try { await shareOrSave(node, `splits-${w.period.key}-${id}.png`); } finally { setBusy(null); }
-  };
-  const saveAll = async () => {
-    setBusy('all');
-    try {
-      const files: Record<string, Uint8Array> = {};
-      for (const c of cards) {
-        const node = refs.current[c.id]?.querySelector('.card') as HTMLElement | null;
-        if (node) files[`${String(cards.indexOf(c) + 1).padStart(2, '0')}-${c.id}.png`] = new Uint8Array(await (await cardBlob(node)).arrayBuffer());
-      }
-      download(new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: 'application/zip' }), `splits-${w.period.key}.zip`);
-    } finally { setBusy(null); }
-  };
-  return (
-    <div className="gridview">
-      <header className="bar">
-        <span className="logo"><i />splits</span>
-        {controls}
-      </header>
-      <div className="grid-head">
-        <h2>{cards.length} cards from {w.period.key === 'last12' ? 'the last 12 months' : w.period.label}</h2>
-        <button className="primary" onClick={saveAll} disabled={!!busy}>{busy === 'all' ? 'Drawing…' : 'Save all as ZIP'}</button>
-      </div>
-      <div className="grid">
-        {cards.map((c) => (
-          <figure key={c.id}>
-            <div className="still" ref={(el) => { refs.current[c.id] = el; }}><Scaled scale={0.62}><c.C w={w} live={false} /></Scaled></div>
-            <figcaption><span>{c.label}</span><button onClick={() => saveOne(c.id)} disabled={!!busy}>{busy === c.id ? '…' : 'Save'}</button></figcaption>
-          </figure>
-        ))}
-      </div>
     </div>
   );
 }

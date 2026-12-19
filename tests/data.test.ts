@@ -4,6 +4,8 @@ import { sampleYear } from '../src/lib/sample';
 import { periodsFor, wrap } from '../src/lib/wrap';
 import { biggestWeek, dayRows, median, metricValue, rolling, trend, weekGrid } from '../src/lib/year';
 import type { Activity } from '../src/lib/types';
+import { allDays, clockAngle, streakAt, usualBefore, weekOf } from '../src/lib/day';
+import { arc } from '../src/day/Dials';
 
 const run = (date: string, km: number, min: number): Activity => ({ start: Date.parse(`${date}T06:30:00Z`), sport: 'run', name: '', durationS: min * 60, distanceM: km * 1000 });
 
@@ -71,5 +73,36 @@ describe('the year', () => {
   it('counts weeks from Monday', () => {
     const d = { activities: [run('2026-03-01', 5, 30), run('2026-03-02', 5, 30), run('2026-03-08', 5, 40)], days: [], sleeps: [], files: [] };
     expect(biggestWeek(dayRows(d, periodsFor(d)[0]))).toEqual({ t: Date.UTC(2026, 2, 2), minutes: 70 });
+  });
+});
+
+describe('a day next to your usual', () => {
+  const rows = allDays(sampleYear());
+  it('has no usual until there is a week to compare with', () => {
+    expect(usualBefore(rows, 0)).toEqual({ steps: undefined, sleepH: undefined, rhr: undefined, stress: undefined, battery: undefined, minutes: undefined });
+    expect(usualBefore(rows, 200).steps).toBeGreaterThan(0);
+  });
+  it('only looks back, so a later day never changes an earlier one', () => {
+    expect(usualBefore(rows.slice(0, 101), 100)).toEqual(usualBefore(rows, 100));
+  });
+  it('puts every day in a Monday-first week', () => {
+    for (const i of [0, 50, rows.length - 1]) {
+      const week = weekOf(rows, i);
+      expect(week).toHaveLength(7);
+      expect(week[(new Date(rows[i].t).getUTCDay() + 6) % 7]).toBe(rows[i]);
+    }
+  });
+  it('counts a streak back from a rest day without breaking it', () => {
+    const i = rows.findIndex((r, k) => k > 1 && !r.acts.length && rows[k - 1].acts.length);
+    expect(streakAt(rows, i)).toBe(streakAt(rows, i - 1));
+    expect(streakAt(rows, i - 1)).toBeGreaterThan(0);
+  });
+  it('places times on a 24-hour face with midnight at the top', () => {
+    expect(clockAngle(Date.UTC(2026, 0, 1, 0))).toBe(0);
+    expect(clockAngle(Date.UTC(2026, 0, 1, 18))).toBe(270);
+  });
+  it('draws a full ring as something you can see', () => {
+    const [, x0, y0, x1, y1] = /^M([\d.]+),([\d.]+)A.* ([\d.]+),([\d.]+) M/.exec(arc(24, 13, 0, 360))!.map(Number);
+    expect(Math.hypot(x1 - x0, y1 - y0)).toBeGreaterThan(20);
   });
 });
