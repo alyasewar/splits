@@ -4,10 +4,13 @@ import { sampleYear } from './lib/sample';
 import { periodsFor, wrap } from './lib/wrap';
 import { allDays } from './lib/day';
 import type { Dataset } from './lib/types';
-import { CARDS } from './cards/Cards';
 import { Year } from './year/Year';
 import { Day } from './day/Day';
-import { Scaled } from './share/image';
+import { findings } from './lib/insight';
+import { dayRows } from './lib/year';
+import { PosterView } from './share/image';
+import { FORMATS, POSTERS, type Source } from './share/posters';
+import { SCHEMES } from './share/shader';
 import { Share } from './share/Share';
 
 export function App() {
@@ -23,6 +26,8 @@ export function App() {
   const period = periods.find((p) => p.key === periodKey) ?? periods[0];
   const w = useMemo(() => (data && period ? wrap(data, period) : null), [data, period]);
   const rows = useMemo(() => (data ? allDays(data) : []), [data]);
+  const inPeriod = useMemo(() => (data && period ? dayRows(data, period) : []), [data, period]);
+  const found = useMemo(() => findings(inPeriod), [inPeriod]);
   const index = dayIndex ?? Math.max(0, rows.length - 1);
 
   const load = useCallback(async (files: File[]) => {
@@ -42,7 +47,9 @@ export function App() {
     setStatus(null);
   }, []);
 
-  if (!data || !w) return <Landing onFiles={load} onSample={() => { setData(sampleYear()); setView('day'); setDayIndex(null); }} status={status} error={error} />;
+  const src = useMemo<Source | null>(() => (w ? { w, rows: inPeriod, all: rows, index, found } : null), [w, inPeriod, rows, index, found]);
+
+  if (!data || !w || !src) return <Landing onFiles={load} onSample={() => { setData(sampleYear()); setView('day'); setDayIndex(null); }} status={status} error={error} />;
 
   const tab = (id: 'day' | 'year', label: string) => <button aria-current={view === id ? 'page' : undefined} onClick={() => { setView(id); window.scrollTo(0, 0); }}>{label}</button>;
 
@@ -61,8 +68,8 @@ export function App() {
       </header>
       {view === 'day'
         ? <Day rows={rows} index={index} onIndex={setDayIndex} />
-        : <Year key={period.key} data={data} w={w} onDay={(date) => { const i = rows.findIndex((r) => r.date === date); if (i >= 0) { setDayIndex(i); setView('day'); window.scrollTo(0, 0); } }} />}
-      {sharing && <Share w={w} rows={rows} index={index} first={view === 'day' ? 'day' : 'cover'} onClose={() => setSharing(false)} />}
+        : <Year key={period.key} found={found} data={data} w={w} onDay={(date) => { const i = rows.findIndex((r) => r.date === date); if (i >= 0) { setDayIndex(i); setView('day'); window.scrollTo(0, 0); } }} />}
+      {sharing && <Share src={src} first={view === 'day' ? 'day' : 'hours'} onClose={() => setSharing(false)} />}
     </div>
   );
 }
@@ -76,8 +83,8 @@ function Lock() {
 function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) => void; onSample: () => void; status: string | null; error: string | null }) {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const preview = useMemo(() => { const d = sampleYear(); return wrap(d, periodsFor(d)[0]); }, []);
-  const fan = ['sports', 'cover', 'clock'].map((id) => CARDS.find((c) => c.id === id)!);
+  const src = useMemo<Source>(() => { const d = sampleYear(), p = periodsFor(d)[0], all = allDays(d), rows = dayRows(d, p); return { w: wrap(d, p), rows, all, index: Math.max(0, all.map((r) => r.acts.length > 1 && r.sleepH !== undefined).lastIndexOf(true)), found: findings(rows) }; }, []);
+  const fan = [['energy', 'riso'], ['clock', 'ember'], ['heart', 'water']] as const;
   return (
     <div className="landing">
       <header className="bar">
@@ -112,8 +119,8 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
         </section>
 
         <section className="fan" aria-hidden>
-          {fan.map((c, i) => (
-            <div key={c.id} className={`fan-card still f${i}`}><Scaled scale={0.78}><c.C w={preview} live={false} /></Scaled></div>
+          {fan.map(([id, scheme], i) => (
+            <div key={id} className={`fan-card f${i}`}><PosterView poster={POSTERS.find((p) => p.id === id)!} src={src} look={{ scheme: SCHEMES.find((x) => x.id === scheme)!, format: FORMATS[0], shape: 'full', seed: i + 1, words: true, unit: 0 }} width={300} live={i === 1} /></div>
           ))}
         </section>
       </main>
@@ -132,7 +139,7 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
         <div>
           <span className="num">03</span>
           <h3>Share what you like</h3>
-          <p>Go through it day by day, or a year at a time. The Share button turns a day or a year into 1080×1920 images for a story or a chat. Close the tab and it's all gone.</p>
+          <p>Go through it day by day, or a year at a time. The Share button turns a day or a year into an image, in four sizes and eleven colour and paper styles. Close the tab and it's all gone.</p>
         </div>
       </section>
       <footer className="foot">Not made by or affiliated with Garmin. Calories, heart rate and sleep figures are your device's estimates. Nothing here is medical advice.</footer>

@@ -3,9 +3,14 @@ import type { Activity, Dataset } from '../lib/types';
 import { isoDay } from '../lib/ingest';
 import { DOW, dateLabel, hm, MONTHS, pace, SPORT_LABEL, type Wrap } from '../lib/wrap';
 import {
-  biggestWeek, dayRows, GROUP_COLOR, GROUP_LABEL, groupOf, GROUPS, median, rolling, trend, weekGrid,
+  biggestWeek, dayRows, GROUP_COLOR, GROUP_LABEL, groupOf, GROUPS, median, rolling, trend,
   type Best, type DayRow, type Group, type Metric,
 } from '../lib/year';
+import type { Finding } from '../lib/insight';
+import { Backdrop } from '../share/image';
+import { SCHEMES } from '../share/shader';
+import { DialMap } from './DialMap';
+import { Findings } from './Findings';
 import './year.css';
 
 const nf = (n: number, d = 0) => n.toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -27,7 +32,7 @@ function useWidth<T extends HTMLElement>() {
   return [ref, w] as const;
 }
 
-export function Year({ data, w, onDay }: { data: Dataset; w: Wrap; onDay: (date: string) => void }) {
+export function Year({ data, w, found, onDay }: { data: Dataset; w: Wrap; found: Finding[]; onDay: (date: string) => void }) {
   const rows = useMemo(() => dayRows(data, w.period), [data, w.period]);
   const acts = useMemo(() => rows.flatMap((r) => r.acts), [rows]);
   const present = useMemo(() => GROUPS.filter((g) => acts.some((a) => groupOf(a.sport) === g)), [acts]);
@@ -46,9 +51,10 @@ export function Year({ data, w, onDay }: { data: Dataset; w: Wrap; onDay: (date:
   return (
     <main className="year">
       <section className="opening">
+        <Backdrop scheme={SCHEMES[0]} seed={3} />
         {w.count > 0
-          ? <h1>You moved for <em>{w.hours < 10 ? hm(w.hours) : `${nf(w.hours)} hours`}</em>{rows.length > 1 ? `, on ${nf(w.activeDays)} of ${nf(rows.length)} days` : ' in one day'}.</h1>
-          : <h1>{nf(rows.length)} days of sleep, steps and heart rate.</h1>}
+          ? <h1><span>You moved for</span> <em>{w.hours < 10 ? hm(w.hours) : nf(w.hours)}{w.hours >= 10 && <> <i>hours</i></>}</em> <span>{rows.length > 1 ? `on ${nf(w.activeDays)} of ${nf(rows.length)} days` : 'in one day'}</span></h1>
+          : <h1><span>You recorded</span> <em>{nf(rows.length)} <i>days</i></em> <span>of sleep, steps and heart rate</span></h1>}
         {top && (
           <p>
             Mostly {SPORT_LABEL[top.sport].toLowerCase()}: {top.km > 1 ? `${nf(top.km)} km over ` : ''}{nf(top.count)} session{top.count === 1 ? '' : 's'}.
@@ -57,6 +63,8 @@ export function Year({ data, w, onDay }: { data: Dataset; w: Wrap; onDay: (date:
           </p>
         )}
       </section>
+
+      {found.length > 0 && <Findings found={found} />}
 
       <section className="days" ref={chart} aria-label="Day by day">
         <DayReading onOpen={() => onDay(day.date)} day={day} longest={!pinned && day.date === start && !!w.longest} />
@@ -75,14 +83,12 @@ export function Year({ data, w, onDay }: { data: Dataset; w: Wrap; onDay: (date:
 
       {shown.length >= 9 && <TrendChart key={`trend-${group}`} acts={shown} group={group} top={groupOf(top.sport)} onDay={pick} />}
 
-      <div className="pair">
-        {shown.length >= 10 && <WhenGrid acts={shown} group={group} />}
-        <Bests w={w} rows={rows} onDay={onDay} />
-      </div>
+      {shown.length >= 10 && <DialMap acts={shown} />}
+      <Bests w={w} rows={rows} onDay={onDay} />
 
       {w.patterns.length > 0 && (
         <section className="goes">
-          <h2>What tends to go together</h2>
+          <h2>Also worth knowing</h2>
           <p className="note">These are averages on your own days. They can't tell you what caused what.</p>
           <ul>{w.patterns.map((p) => <li key={p.title}><h3>{p.title}</h3><p>{p.detail} <span>From {p.n}.</span></p></li>)}</ul>
         </section>
@@ -279,31 +285,6 @@ function TrendChart({ acts, group, top, onDay }: { acts: Activity[]; group: Grou
         )}
         {h && <p className="tip" style={{ left: Math.max(80, Math.min(plot - 80, x(h.a.start))), top: y(h.v) }}>{dateLabel(h.a.start)}: {show(h.v, m, g)}</p>}
       </div>
-    </section>
-  );
-}
-
-function WhenGrid({ acts, group }: { acts: Activity[]; group: Group | null }) {
-  const { grid, best } = useMemo(() => weekGrid(acts), [acts]);
-  const used = grid[0].map((_, hour) => grid.reduce((s, r) => s + r[hour], 0));
-  const from = Math.max(0, used.findIndex((n) => n > 0)), to = 23 - [...used].reverse().findIndex((n) => n > 0);
-  const hours = Array.from({ length: to - from + 1 }, (_, i) => from + i);
-  const [hover, setHover] = useState<[number, number] | null>(null);
-  const [d, hr] = hover ?? [best.dow, best.hour];
-  return (
-    <section className="when">
-      <h2>{DOW[best.dow]} at {best.hour}:00 is your slot</h2>
-      <p className="note">{grid[d][hr]} {group ? GROUP_LABEL[group].toLowerCase() + ' ' : ''}session{grid[d][hr] === 1 ? '' : 's'} started on a {DOW[d]} between {hr}:00 and {hr + 1}:00.</p>
-      <table onPointerLeave={() => setHover(null)}>
-        <thead><tr><td />{hours.map((h) => <th key={h} scope="col">{(h - from) % 3 === 0 ? h : ''}</th>)}</tr></thead>
-        <tbody>
-          {grid.map((r, dow) => (
-            <tr key={dow}><th scope="row">{DOW[dow].slice(0, 3)}</th>
-              {hours.map((h) => <td key={h} onPointerEnter={() => setHover([dow, h])}><i style={{ opacity: r[h] ? 0.18 + 0.82 * (r[h] / best.n) : undefined }} className={r[h] ? 'some' : ''}><span>{r[h]}</span></i></td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </section>
   );
 }

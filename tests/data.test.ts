@@ -4,6 +4,9 @@ import { sampleYear } from '../src/lib/sample';
 import { periodsFor, wrap } from '../src/lib/wrap';
 import { biggestWeek, dayRows, median, metricValue, rolling, trend, weekGrid } from '../src/lib/year';
 import type { Activity } from '../src/lib/types';
+import { findings, loadBefore, readingFor } from '../src/lib/insight';
+import type { DayRow } from '../src/lib/year';
+import { POSTERS } from '../src/share/posters';
 import { allDays, clockAngle, streakAt, usualBefore, weekOf } from '../src/lib/day';
 import { arc } from '../src/day/Dials';
 
@@ -104,5 +107,53 @@ describe('a day next to your usual', () => {
   it('draws a full ring as something you can see', () => {
     const [, x0, y0, x1, y1] = /^M([\d.]+),([\d.]+)A.* ([\d.]+),([\d.]+) M/.exec(arc(24, 13, 0, 360))!.map(Number);
     expect(Math.hypot(x1 - x0, y1 - y0)).toBeGreaterThan(20);
+  });
+});
+
+describe('insights', () => {
+  const t0 = Date.UTC(2026, 0, 5); // a Monday
+  const rows = (n: number, f: (i: number) => Partial<DayRow>): DayRow[] => Array.from({ length: n }, (_, i) => ({ t: t0 + i * 86400000, date: new Date(t0 + i * 86400000).toISOString().slice(0, 10), acts: [], minutes: 0, ...f(i) }));
+
+  it('says nothing when there is nothing to compare', () => {
+    expect(findings([])).toEqual([]);
+    expect(readingFor(rows(3, () => ({ sleepH: 7, rhr: 50 })), 2)).toBeUndefined();
+    expect(findings(rows(120, () => ({ sleepH: 7.6, rhr: 50, battery: 80 })))).toEqual([]);
+  });
+
+  it('turns off-days into easier advice, and names what is off', () => {
+    const data = rows(40, (i) => (i === 39 ? { sleepH: 5, rhr: 58, battery: 50, minutes: 40 } : { sleepH: 7.5, rhr: 50, battery: 80, minutes: 40 }));
+    expect(readingFor(data, 38)?.level).toBe('push');
+    const bad = readingFor(data, 39)!;
+    expect(bad.level).toBe('easy');
+    expect(bad.signals.filter((s) => !s.good)).toHaveLength(3);
+  });
+
+  it('compares the last week with the four before it, not counting today', () => {
+    const data = rows(36, (i) => ({ minutes: i === 35 ? 999 : i >= 28 ? 60 : 30 }));
+    expect(loadBefore(data, 35)).toEqual({ week: 420, month: 210, ratio: 2 });
+    expect(loadBefore(data, 34)).toBeUndefined();
+  });
+
+  it('reports the body battery gap between full and short nights', () => {
+    const f = findings(rows(60, (i) => (i % 2 ? { sleepH: 8, battery: 90 } : { sleepH: 6, battery: 70 }))).find((x) => x.id === 'charge')!;
+    expect(f.title).toContain('20 points higher');
+    expect([f.a.show, f.b.show]).toEqual(['90', '70']);
+  });
+
+  it('offers no more than six, each with something to try', () => {
+    const d = sampleYear(), f = findings(dayRows(d, periodsFor(d)[0]));
+    expect(f.length).toBeGreaterThan(2);
+    expect(f.length).toBeLessThanOrEqual(6);
+    for (const x of f) { expect(x.tryThis).not.toBe(''); expect(`${x.title}${x.from}${x.a.show}${x.b.show}`).not.toMatch(/NaN|undefined|Infinity/); }
+  });
+});
+
+describe('posters', () => {
+  it('have words for every picture that applies to the sample year', () => {
+    const d = sampleYear(), p = periodsFor(d)[0], all = allDays(d), inside = dayRows(d, p);
+    const src = { w: wrap(d, p), rows: inside, all, index: all.length - 1, found: findings(inside) };
+    const on = POSTERS.filter((x) => x.when(src));
+    expect(on.length).toBeGreaterThan(12);
+    for (const x of on) for (let u = 0; u < (x.units?.length ?? 1); u++) { const t = x.make(src, u); expect(`${t.label}|${t.big}|${t.say}`).not.toMatch(/NaN|undefined|Infinity|\|\|/); }
   });
 });
