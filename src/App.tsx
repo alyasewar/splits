@@ -10,7 +10,7 @@ import { Day } from './day/Day';
 import { findings } from './lib/insight';
 import { dayRows } from './lib/year';
 import { PosterView } from './share/image';
-import { FORMATS, POSTERS, type Source } from './share/posters';
+import { FACES, FORMATS, POSTERS, type Face, type LayoutId, type Source } from './share/posters';
 import { SCHEMES } from './share/shader';
 import { Share } from './share/Share';
 
@@ -92,69 +92,207 @@ function Lock() {
   return <svg viewBox="0 0 16 16" className="ico"><rect x="3" y="7" width="10" height="7" rx="2" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg>;
 }
 
+const SHOWCASE: Array<{ id: string; label: string; scheme: string; layout: LayoutId; face: string }> = [
+  { id: 'around', label: 'All round', scheme: 'ember', layout: 'dial', face: 'uncut' },
+  { id: 'route', label: 'GPS route', scheme: 'aurora', layout: 'poster', face: 'basteleur' },
+  { id: 'day', label: 'This day', scheme: 'water', layout: 'dial', face: 'allo' },
+  { id: 'insight', label: 'Journal', scheme: 'paper', layout: 'journal', face: 'feroniapi' },
+];
+
 function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) => void; onSample: () => void; status: string | null; error: string | null }) {
   const [over, setOver] = useState(false);
+  const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  const src = useMemo<Source>(() => { const d = sampleYear(), p = periodsFor(d)[0], all = allDays(d), rows = dayRows(d, p); return { w: wrap(d, p), rows, all, index: Math.max(0, all.map((r) => r.acts.length > 1 && r.sleepH !== undefined).lastIndexOf(true)), found: findings(rows), routes: routesIn(d, p) }; }, []);
-  const fan = [['distance', 'lime'], ['around', 'ember'], ['route', 'aurora']] as const;
+  const src = useMemo<Source>(() => {
+    const d = sampleYear(), p = periodsFor(d)[0], all = allDays(d), rows = dayRows(d, p);
+    return { w: wrap(d, p), rows, all, index: Math.max(0, all.map((r) => r.acts.length > 1 && r.sleepH !== undefined).lastIndexOf(true)), found: findings(rows), routes: routesIn(d, p) };
+  }, []);
+
+  const pickFace = (id: string): Face | undefined => FACES.find((f) => f.id === id);
+  const prevIdx = (active + SHOWCASE.length - 1) % SHOWCASE.length;
+  const nextIdx = (active + 1) % SHOWCASE.length;
+  const deck = [
+    { idx: prevIdx, slot: 'left' as const },
+    { idx: nextIdx, slot: 'right' as const },
+    { idx: active, slot: 'front' as const },
+  ];
+
   return (
-    <div className="landing">
-      <header className="bar">
-        <span className="logo"><i />splits</span>
-        <span className="badge"><Lock />Runs entirely in your browser. Nothing is uploaded.</span>
-      </header>
+    <div
+      className={`landing${over ? ' dragging' : ''}`}
+      onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+      onDragLeave={(e) => { if (e.currentTarget === e.target) setOver(false); }}
+      onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) onFiles([...e.dataTransfer.files]); }}
+    >
+      <div className="stage-wrap">
+        <div className="stage-glow" aria-hidden />
+        <header className="bar">
+          <span className="logo"><i />splits</span>
+          <span className="badge"><Lock />100% local · nothing leaves your browser</span>
+          <button className="bar-sample" onClick={onSample}>Explore sample year →</button>
+        </header>
 
-      <main className="hero">
-        <section className="hero-copy">
-          <p className="kicker">A clearer look at your Garmin data</p>
-          <h1>Every day,<br /><em>on one dial.</em></h1>
-          <p className="sub">Drop in your Garmin export. Each day becomes a 24-hour face with your sleep, your sessions, your steps and your heart on it, next to what's usual for you. Then step back to see the whole year, and share any of it as an image.</p>
+        <main className="hero">
+          <section className="hero-copy">
+            <p className="kicker"><i aria-hidden />Garmin export studio</p>
+            <h1>
+              Your year,<br />
+              <em>drawn from</em><br />
+              your watch.
+            </h1>
+            <p className="sub">
+              Turn your Garmin ZIP, CSV, or GPX into 24-hour day dials, real correlations on your sleep and pace, and shareable posters built from your own numbers.
+            </p>
 
-          <div
-            className={`drop${over ? ' over' : ''}`}
-            onDragOver={(e) => { e.preventDefault(); setOver(true); }}
-            onDragLeave={() => setOver(false)}
-            onDrop={(e) => { e.preventDefault(); setOver(false); onFiles([...e.dataTransfer.files]); }}
-            onClick={() => input.current?.click()}
-            role="button" tabIndex={0}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') input.current?.click(); }}
-          >
-            <input ref={input} type="file" multiple accept=".zip,.json,.csv,.gpx,.tcx" hidden onChange={(e) => onFiles([...(e.target.files ?? [])])} />
-            <div className="drop-ico" aria-hidden><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg></div>
-            <div>
-              <b>{status ?? 'Drop your export here'}</b>
-              <span>ZIP from “Export your data”, an Activities CSV, or GPX files for maps. Or click to choose.</span>
+            <div className="hero-actions">
+              <div
+                className={`drop${over ? ' over' : ''}`}
+                onClick={() => input.current?.click()}
+                role="button" tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') input.current?.click(); }}
+              >
+                <input ref={input} type="file" multiple accept=".zip,.json,.csv,.gpx,.tcx" hidden onChange={(e) => onFiles([...(e.target.files ?? [])])} />
+                <div className="drop-ico" aria-hidden>
+                  <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>
+                </div>
+                <div className="drop-text">
+                  <b>{status ?? 'Drop your Garmin export here'}</b>
+                  <span>ZIP, Activities CSV, or GPX routes — or click to choose</span>
+                </div>
+              </div>
+
+              <div className="sample-row">
+                <button className="sample-cta" onClick={onSample}>Open live sample year →</button>
+                <span className="sample-hint">354 sessions · 12 months · interactive</span>
+              </div>
             </div>
-          </div>
-          {error && <p className="error">{error}</p>}
-          <button className="sample" onClick={onSample}>No export to hand? <u>See a sample year</u> →</button>
-        </section>
+            {error && <p className="error">{error}</p>}
+          </section>
 
-        <section className="fan" aria-hidden>
-          {fan.map(([id, scheme], i) => (
-            <div key={id} className={`fan-card f${i}`}><PosterView poster={POSTERS.find((p) => p.id === id)!} src={src} look={{ scheme: SCHEMES.find((x) => x.id === scheme)!, format: FORMATS[0], shape: 'full', seed: i + 1, words: true, unit: 0 }} width={300} live={i === 1} /></div>
-          ))}
-        </section>
-      </main>
+          <section className="showcase" aria-label="Interactive poster preview">
+            <div className="deck">
+              {deck.map(({ idx, slot }) => {
+                const c = SHOWCASE[idx];
+                const poster = POSTERS.find((p) => p.id === c.id)!;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`deck-card ${slot}`}
+                    onClick={() => setActive(idx)}
+                    aria-label={`Preview ${c.label} poster`}
+                    aria-pressed={slot === 'front'}
+                  >
+                    <PosterView
+                      poster={poster}
+                      src={src}
+                      look={{
+                        scheme: SCHEMES.find((x) => x.id === c.scheme)!,
+                        format: FORMATS[0],
+                        shape: 'full',
+                        seed: idx + 1,
+                        words: true,
+                        unit: 0,
+                        layout: c.layout,
+                        face: pickFace(c.face),
+                      }}
+                      width={slot === 'front' ? 290 : 250}
+                      live={slot === 'front'}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+            <div className="deck-tabs" role="tablist" aria-label="Preview styles">
+              {SHOWCASE.map((c, i) => (
+                <button key={c.id} role="tab" aria-selected={active === i} onClick={() => setActive(i)}>
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <section className="features">
+        <div className="features-head">
+          <h2>Built like a timepiece, not a dashboard.</h2>
+          <p>Everything computes directly in your browser tab—no account, no cloud sync, no trackers.</p>
+        </div>
+
+        <div className="feature-grid">
+          <article className="feat">
+            <div className="feat-vis vis-dial" aria-hidden>
+              <svg viewBox="0 0 180 120">
+                <circle cx="90" cy="60" r="46" fill="#0d0c0e" />
+                <circle cx="90" cy="60" r="36" fill="none" stroke="#252429" strokeWidth="8" />
+                <path d="M 90 24 A 36 36 0 1 1 56 72" fill="none" stroke="#ff6b35" strokeWidth="8" strokeLinecap="round" />
+                <circle cx="90" cy="60" r="24" fill="none" stroke="#252429" strokeWidth="5" />
+                <path d="M 90 36 A 24 24 0 0 1 114 60" fill="none" stroke="#48c4ff" strokeWidth="5" strokeLinecap="round" />
+                <text x="90" y="64" textAnchor="middle" fill="#fff" fontSize="14" fontWeight="700">1:24</text>
+              </svg>
+            </div>
+            <h3>24-hour day dials</h3>
+            <p>Sleep, sessions, steps, and resting heart rate mapped around a single clock face—always next to your own rolling baseline.</p>
+          </article>
+
+          <article className="feat">
+            <div className="feat-vis vis-ticks" aria-hidden>
+              <div className="mini-stat">
+                <span>7½h+ sleep</span>
+                <div className="mini-ticks"><i style={{ width: '88%' }} /><b>95</b></div>
+              </div>
+              <div className="mini-stat warm">
+                <span>Under 6½h</span>
+                <div className="mini-ticks"><i style={{ width: '64%' }} /><b>74</b></div>
+              </div>
+            </div>
+            <h3>Findings that compare you to you</h3>
+            <p>Plain-language patterns across your year: how sleep shifts your Body Battery, when you move most, and whether your pace is climbing.</p>
+          </article>
+
+          <article className="feat">
+            <div className="feat-vis vis-type" aria-hidden>
+              <div className="type-chips">
+                <span style={{ fontFamily: "'Uncut Sans', sans-serif", fontWeight: 700 }}>330</span>
+                <span style={{ fontFamily: "'Allo Round', sans-serif", fontWeight: 650 }}>7:30</span>
+                <span style={{ fontFamily: "'Maple Mono', monospace", fontWeight: 600 }}>5:05</span>
+                <span style={{ fontFamily: "'Basteleur', serif" }}>42k</span>
+                <span style={{ fontFamily: "'Feroniapi', serif", fontStyle: 'italic' }}>May</span>
+                <span style={{ fontFamily: "'BackOut', sans-serif" }}>14k</span>
+              </div>
+              <div className="swatch-dots">
+                <i style={{ background: '#ff521b' }} /><i style={{ background: '#1668ff' }} /><i style={{ background: '#1a9e6c' }} /><i style={{ background: '#d4e93b' }} /><i style={{ background: '#e8507a' }} /><i style={{ background: '#efe7d6', border: '1px solid #ccc' }} />
+              </div>
+            </div>
+            <h3>19 posters · 8 typefaces</h3>
+            <p>Four layouts, eleven paper &amp; shader palettes, GPX route maps with home-privacy trim, transparent stickers, and reusable backgrounds.</p>
+          </article>
+        </div>
+      </section>
 
       <section className="how">
         <div>
           <span className="num">01</span>
-          <h3>Ask Garmin for your data</h3>
-          <p>Sign in to your Garmin account, open <b>Data Management → Export Your Data</b> and request the export. Garmin emails a link to a ZIP, which can take a few days. For something quicker, open <b>Activities</b> in Garmin Connect on the web and use <b>Export CSV</b>. That gives activities only. To draw a route, open the activity and choose <b>Export to GPX</b>.</p>
+          <h3>Export from Garmin</h3>
+          <p>Request a full ZIP in <b>Garmin Connect → Data Management → Export Your Data</b>, or grab an instant <b>Activities CSV</b> / <b>GPX</b> file.</p>
         </div>
         <div>
           <span className="num">02</span>
-          <h3>Drop it here</h3>
-          <p>The ZIP is opened in this tab. Splits reads the activity, sleep and daily summary files inside and ignores the rest. Nothing is sent anywhere: there's no account, no server and no analytics.</p>
+          <h3>Drop it on this page</h3>
+          <p>Splits parses activities, sleep, daily summaries, and routes right inside this tab. Zero uploads, zero servers, zero sign-up.</p>
         </div>
         <div>
           <span className="num">03</span>
-          <h3>Share what you like</h3>
-          <p>Go through it day by day, or a year at a time. The Share button turns a day or a year into an image, laid out as a dial, a poster, tiles or a journal page, in four sizes and eleven colour and paper styles. Close the tab and it's all gone.</p>
+          <h3>Read &amp; share</h3>
+          <p>Scrub through every day, inspect your full year, and hit <b>Share</b> to export crisp PNGs, stickers, or a ZIP of all 19 cards.</p>
         </div>
       </section>
-      <footer className="foot">Not made by or affiliated with Garmin. Calories, heart rate and sleep figures are your device's estimates. Nothing here is medical advice.</footer>
+
+      <footer className="foot">
+        <span>Not made by or affiliated with Garmin. Heart rate, sleep, and calorie figures are device estimates, not medical advice.</span>
+        <button className="foot-link" onClick={onSample}>Try sample year →</button>
+      </footer>
     </div>
   );
 }
