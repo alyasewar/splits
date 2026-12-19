@@ -8,7 +8,9 @@ Everything happens in your browser tab. There's no account, no server, no upload
 
 ![The Year page: a sentence summing up the year, then a day-by-day chart of sessions, sleep and resting heart rate](docs/year.jpg)
 
-![Share images: hours, marathons, pizza slices, time of day, heartbeats and more, on grainy gradients, watercolour paper and riso print](docs/cards.jpg)
+![The Share window: pictures, layouts, typefaces and colours](docs/share.jpg)
+
+![Share images: a year on one dial, a tree trunk of weeks, a GPS route, a globe, a sun, a mountain and more, on grainy gradients, watercolour paper and riso print](docs/cards.jpg)
 
 ## Getting your data
 
@@ -47,22 +49,32 @@ A finding appears only when both sides have enough days and the difference is bi
 
 ## Share
 
-Sixteen pictures, from a single day to the whole period: hours, time of day, weekdays, sports, streak, heartbeats, sleep, steps, a landscape of your months, your longest session, your top insight and a summary. Three of them count your year in things:
+Nineteen pictures, from a single day to the whole period. Every mark in them is your data: a ring of the trunk is a week, a ray of the sun is a day's energy, a dot is a day's steps.
 
-| Your total | Counted in |
+| Picture | What it draws |
 | --- | --- |
-| Distance | marathons, laps of a running track, or trips from Dubai to Abu Dhabi |
-| Energy | pizza slices, burgers, doughnuts, bananas or bubble teas |
-| Climbing | Burj Khalifas, Everests or Eiffel Towers |
+| All round | the period as one dial: time moving, sleep, steps and resting heart rate |
+| Hours | a tree trunk with a ring for every week |
+| Route, Every route | your GPS track with its height, distance marks and contour lines; or all of them together |
+| Distance | how far that is from a city you pick, on a globe |
+| Energy | a sun with a ray a day, counted in light, electric car kilometres, kettles or phone charges |
+| Climb | all your climbing piled into one mountain, beside heights you know |
+
+The rest cover time of day, weekdays, sports, streak, heartbeats, sleep, steps, months, your longest session, your top insight, one day and a summary.
 
 Each picture can be changed:
 
-- **Colour and paper:** eleven styles. Grainy gradients, flowing colour, watercolour on paper, and two-ink riso print with halftone dots. One small WebGL shader draws them all, and **New texture** gives you another.
-- **Shape:** full, rounded, arch or dip.
-- **Size:** story 1080×1920, portrait 1080×1350, square 1080×1080, wide 1920×1080.
-- **Your photo** can go behind the numbers. It stays on your device.
+- **Layout:** dial, poster, tiles or journal.
+- **Typeface:** six, all open licence. Each layout starts with its own.
+- **Colour and paper:** eleven styles from one small WebGL shader: grainy gradients, flowing colour, watercolour on paper, and two-ink riso print. Where words sit on a bright part, just enough of the dark or paper colour is laid under them to read clearly.
+- **Shape and size:** full, rounded, arch or dip; story 1080×1920, portrait 1080×1350, square 1080×1080, wide 1920×1080.
+- **Your photo** behind it, and **your name** on it.
 
-Save one, save them all as a ZIP, or send one straight from your phone. Pictures appear only when there's enough data for them.
+Save one, save them all as a ZIP, or send one straight from your phone. **Sticker** saves it with a clear background, to put over a photo. **Background only** saves the texture without words. The eleven textures are also in [`backgrounds/`](backgrounds) to reuse as you like.
+
+### Maps
+
+Drop in GPX or TCX files, or press **Add a route** in the Share window. In Garmin Connect, open an activity and choose **Export to GPX**. No map service is contacted, so nobody learns where you were. The first and last 300 m are left out of the picture unless you ask for them, so it doesn't show where you live.
 
 ## Run it
 
@@ -87,12 +99,16 @@ src/lib/insight.ts    Today's advice and the year's findings
 src/lib/sample.ts     The sample year
 src/day/              The Day page and its dials
 src/year/             The Year page
+src/lib/gpx.ts        Reads GPX and TCX routes
 src/share/shader.ts   Colour schemes and the background shader
-src/share/posters.ts  Every picture and its layout
+src/share/art.ts      The drawings
+src/share/posters.ts  What each picture says, and the four layouts
+src/share/pen.ts      Typefaces, marks and the contrast check
+backgrounds/          The textures on their own
 src/share/            The Share window
 src/App.tsx           Landing page and the two views
 ```
 
-Built with React, TypeScript and Vite. ZIP reading and writing by fflate. Typefaces: Archivo and League Gothic, bundled via Fontsource.
+Built with React, TypeScript and Vite. ZIP reading and writing by fflate. Typefaces: 0xA000, BackOut, Gulax, Lineal, Terminal Grotesque and Uncut Sans, all SIL Open Font License; credits in [`src/fonts/OFL.txt`](src/fonts/OFL.txt). Land outlines from Natural Earth.
 
 Not made by or affiliated with Garmin.

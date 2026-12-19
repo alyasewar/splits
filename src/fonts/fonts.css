@@ -1,0 +1,8 @@
+/* Open-licence typefaces (SIL OFL 1.1). Credits are in OFL.txt. */
+@font-face { font-family: 'A000'; src: url('./0xA000-Bold.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'A000 Dots'; src: url('./0xA000-Dots.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Gulax'; src: url('./Gulax.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'BackOut'; src: url('./BackOut.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Lineal'; src: url('./Lineal.woff2') format('woff2'); font-weight: 1 1000; font-display: swap; }
+@font-face { font-family: 'Terminal Grotesque'; src: url('./TerminalGrotesque.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Uncut Sans'; src: url('./UncutSans.woff2') format('woff2'); font-weight: 300 700; font-display: swap; }
