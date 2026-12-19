@@ -1,0 +1,41 @@
+.share-btn { height: 42px; padding: 0 22px; border: 0; border-radius: 21px; background: #ff5a2a; color: #1a0801; font-weight: 650; }
+.share-btn:hover { background: #ff7247; }
+.share { width: min(1120px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 34px; background: #fff; color: var(--ink); overflow: hidden; }
+.share::backdrop { background: rgb(14 15 12 / 0.62); }
+.share-in { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); max-height: calc(100dvh - 32px); }
+.share-big { padding: 26px; background: #e9ebe4; display: grid; place-items: center; }
+.share-big .scaled { border-radius: 26px; overflow: hidden; }
+.share-side { display: flex; flex-direction: column; min-height: 0; padding: 26px 28px; }
+.share-side header { display: flex; justify-content: space-between; align-items: center; }
+.share-side h2 { margin: 0; font-size: 30px; letter-spacing: -0.04em; font-weight: 650; }
+.share-side p { margin: 4px 0 18px; color: var(--ink-2); font-size: 15px; line-height: 1.45; }
+.share .x { width: 40px; height: 40px; border: 0; border-radius: 50%; background: #eeeeea; font-size: 22px; line-height: 1; }
+.share-thumbs { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, 112px); gap: 16px 14px; align-content: start; padding: 4px; }
+.share-thumbs button { border: 0; background: none; padding: 0; font-size: 14px; color: var(--ink-2); text-align: left; }
+.thumb { display: block; border-radius: 14px; overflow: hidden; width: 105px; margin-bottom: 6px; }
+.share-thumbs button[aria-pressed='true'] { color: var(--ink); font-weight: 600; }
+.share-thumbs button[aria-pressed='true'] .thumb { outline: 3px solid #ff5a2a; outline-offset: 2px; }
+.share-side footer { display: flex; gap: 10px; padding-top: 18px; }
+.share-side footer button { height: 46px; padding: 0 22px; border: 0; border-radius: 23px; background: #eeeeea; font-weight: 600; }
+.share-side footer .go { background: var(--ink); color: #fff; }
+.share button:focus-visible { outline: 2px solid #ff5a2a; outline-offset: 3px; }
+.share button:disabled { opacity: 0.55; cursor: default; }
+
+.day-card { background: #17181a !important; padding: 26px 18px 0 !important; }
+.dc-date { margin: 0 8px 14px; display: flex; justify-content: space-between; align-items: baseline; font-size: 17px; color: #a9aaae; }
+.dc-date b { color: #fff; font-size: 27px; letter-spacing: -0.04em; font-weight: 650; }
+.dc-say { margin: 16px 8px 14px; font-size: 16.500px; line-height: 1.32; letter-spacing: -0.015em; }
+.dc-blobs { display: flex; justify-content: center; gap: 8px; }
+.dc-blobs svg { width: 75px; flex: none; }
+.dc-blobs .v { font-size: 25px; font-weight: 700; letter-spacing: -0.04em; fill: #0c0c0e; }
+.dc-blobs .k { font-size: 12.500px; font-weight: 600; fill: #0c0c0e; }
+
+@media (max-width: 820px) {
+  .share { border-radius: 26px; }
+  .share-in { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; overflow-y: auto; }
+  .share-big { padding: 16px; }
+  .share-side { padding: 18px; }
+  .share-thumbs { display: flex; overflow-x: auto; flex: none; }
+  .share-thumbs button { flex: none; width: 105px; }
+  .share-side footer { flex-wrap: wrap; position: sticky; bottom: 0; background: #fff; padding-block: 12px; }
+}

@@ -1,7 +1,7 @@
 // The numbers behind the Year view: one row per day, plus the comparisons the
 // page makes. Everything here is a plain function of the dataset and a period.
 
-import type { Activity, Dataset, Sport } from './types';
+import type { Activity, Dataset, Sleep, Sport } from './types';
 import { isoDay } from './ingest';
 import type { Period } from './wrap';
 
@@ -26,6 +26,8 @@ export type DayRow = {
   rhr?: number;
   steps?: number;
   stress?: number;
+  battery?: number;
+  sleep?: Sleep;
 };
 
 export const median = (xs: number[]) => {
@@ -57,11 +59,11 @@ export function dayRows(data: Dataset, p: Period): DayRow[] {
   }
   for (const d of data.days) {
     const r = index.get(d.date);
-    if (r) { r.rhr = d.restingHr; r.steps = d.steps; r.stress = d.stress; }
+    if (r) { r.rhr = d.restingHr; r.steps = d.steps; r.stress = d.stress; r.battery = d.batteryHigh; }
   }
   for (const s of data.sleeps) {
     const r = index.get(s.date);
-    if (r) r.sleepH = (s.end - s.start - (s.awakeS ?? 0) * 1000) / 3600000;
+    if (r) { r.sleep = s; r.sleepH = (s.end - s.start - (s.awakeS ?? 0) * 1000) / 3600000; }
   }
   return rows;
 }

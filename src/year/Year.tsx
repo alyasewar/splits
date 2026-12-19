@@ -27,7 +27,7 @@ function useWidth<T extends HTMLElement>() {
   return [ref, w] as const;
 }
 
-export function Year({ data, w }: { data: Dataset; w: Wrap }) {
+export function Year({ data, w, onDay }: { data: Dataset; w: Wrap; onDay: (date: string) => void }) {
   const rows = useMemo(() => dayRows(data, w.period), [data, w.period]);
   const acts = useMemo(() => rows.flatMap((r) => r.acts), [rows]);
   const present = useMemo(() => GROUPS.filter((g) => acts.some((a) => groupOf(a.sport) === g)), [acts]);
@@ -59,7 +59,7 @@ export function Year({ data, w }: { data: Dataset; w: Wrap }) {
       </section>
 
       <section className="days" ref={chart} aria-label="Day by day">
-        <DayReading day={day} longest={!pinned && day.date === start && !!w.longest} />
+        <DayReading onOpen={() => onDay(day.date)} day={day} longest={!pinned && day.date === start && !!w.longest} />
         {present.length > 1 && (
           <div className="filter" role="group" aria-label="Show one kind of activity">
             <button aria-pressed={!group} onClick={() => setGroup(null)}>Everything</button>
@@ -77,7 +77,7 @@ export function Year({ data, w }: { data: Dataset; w: Wrap }) {
 
       <div className="pair">
         {shown.length >= 10 && <WhenGrid acts={shown} group={group} />}
-        <Bests w={w} rows={rows} onDay={pick} />
+        <Bests w={w} rows={rows} onDay={onDay} />
       </div>
 
       {w.patterns.length > 0 && (
@@ -96,7 +96,7 @@ export function Year({ data, w }: { data: Dataset; w: Wrap }) {
 
 // ---------------------------------------------------------------------------
 
-function DayReading({ day, longest }: { day: DayRow; longest: boolean }) {
+function DayReading({ day, longest, onOpen }: { day: DayRow; longest: boolean; onOpen: () => void }) {
   const facts: Array<[string, string | undefined]> = [
     ['slept', day.sleepH !== undefined ? hm(day.sleepH) : undefined],
     ['resting heart rate', day.rhr ? `${Math.round(day.rhr)} bpm` : undefined],
@@ -105,7 +105,7 @@ function DayReading({ day, longest }: { day: DayRow; longest: boolean }) {
   ];
   return (
     <div className="reading" aria-live="polite">
-      <h2>{longest ? 'Your longest session: ' : ''}{longDate(day.date)}</h2>
+      <h2>{longest ? 'Your longest session: ' : ''}{longDate(day.date)} <button className="open-day" onClick={onOpen}>Open the day</button></h2>
       <div className="reading-acts">
         {day.acts.length === 0 && <p>Nothing recorded: a rest day.</p>}
         {day.acts.map((a) => (
@@ -308,6 +308,13 @@ function WhenGrid({ acts, group }: { acts: Activity[]; group: Group | null }) {
   );
 }
 
+const BLOBS: Array<[string, string]> = [
+  ['#ffb088', '58% 42% 46% 54% / 48% 56% 44% 52%'], ['#d6f24a', '44% 56% 60% 40% / 56% 46% 54% 44%'],
+  ['#c9b8ff', '52% 48% 40% 60% / 60% 44% 56% 40%'], ['#9fd6f5', '62% 38% 54% 46% / 46% 58% 42% 54%'],
+  ['#ffa9ad', '46% 54% 48% 52% / 40% 52% 48% 60%'], ['#f7cf6b', '54% 46% 62% 38% / 52% 40% 60% 48%'],
+  ['#a5dcc0', '40% 60% 50% 50% / 54% 48% 52% 46%'],
+];
+
 function Bests({ w, rows, onDay }: { w: Wrap; rows: DayRow[]; onDay: (d: string) => void }) {
   const climb = [...rows.flatMap((r) => r.acts)].sort((a, b) => (b.ascentM ?? 0) - (a.ascentM ?? 0))[0];
   const week = biggestWeek(rows);
@@ -324,8 +331,16 @@ function Bests({ w, rows, onDay }: { w: Wrap; rows: DayRow[]; onDay: (d: string)
   return (
     <section className="bests">
       <h2>The days to remember</h2>
-      <p className="note">Pick one to see the whole day.</p>
-      <ul>{list.map((b) => <li key={b.label}><button onClick={() => onDay(b.date)}><span>{b.label}</span><b>{b.value}</b><span>{b.note ? (b.note === 'From' ? 'From ' : `${b.note}, `) : ''}{dateLabel(b.date)}</span></button></li>)}</ul>
+      <p className="note">Pick one to open that day.</p>
+      <ul>
+        {list.map((b, i) => (
+          <li key={b.label}>
+            <button onClick={() => onDay(b.date)} style={{ background: BLOBS[i % BLOBS.length][0], borderRadius: BLOBS[i % BLOBS.length][1] }}>
+              <span>{b.label}</span><b>{b.value}</b><span>{b.note === 'From' ? 'From ' : ''}{dateLabel(b.date)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

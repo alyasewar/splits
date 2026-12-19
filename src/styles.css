@@ -65,42 +65,6 @@ button { cursor: pointer; }
 .how p { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--ink-2); }
 .foot { padding: 20px 28px 40px; font: 11.5px/1.5 var(--mono); color: #8c8c90; }
 
-/* story */
-.story { min-height: 100vh; position: relative; overflow: hidden; background: #0e0e10; color: #fff; }
-.story-bg { position: fixed; inset: -20%; background: radial-gradient(50% 50% at 50% 55%, var(--tint), transparent 70%); opacity: 0.55; filter: blur(40px); transition: background 0.6s; }
-.story-bar { color: #fff; }
-.controls { margin-left: auto; display: flex; align-items: center; gap: 10px; }
-.controls select, .controls .ghost {
-  height: 36px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.08); padding: 0 14px; color: inherit;
-}
-.controls select option { color: #111; }
-.seg { display: flex; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); }
-.seg button { border: 0; background: none; height: 28px; padding: 0 14px; border-radius: 999px; font-size: 13px; }
-.seg button.on { background: #fff; color: #111; }
-.stage { position: relative; display: flex; align-items: center; justify-content: center; gap: 28px; padding: 6px 0 20px; }
-.player { display: flex; flex-direction: column; gap: 10px; }
-.progress { display: flex; gap: 4px; }
-.progress i { flex: 1; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.25); overflow: hidden; cursor: pointer; }
-.progress b { display: block; height: 100%; background: #fff; }
-.frame { border-radius: 28px; overflow: hidden; box-shadow: 0 50px 100px -40px rgba(0, 0, 0, 0.7); user-select: none; touch-action: manipulation; }
-.toolbar { display: flex; align-items: center; gap: 8px; }
-.toolbar .count { margin-right: auto; font: 12px var(--mono); opacity: 0.7; }
-.toolbar button { height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.08); font-size: 14px; }
-.toolbar button.primary, .grid-head .primary { background: #fff; color: #111; border-color: #fff; font-weight: 600; }
-.nav { width: 52px; height: 52px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.08); font-size: 28px; line-height: 1; }
-.nav:disabled { opacity: 0.2; cursor: default; }
-
-/* grid */
-.gridview { min-height: 100vh; background: #0e0e10; color: #fff; }
-.grid-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 28px 18px; }
-.grid-head h2 { margin: 0; font-size: 28px; letter-spacing: -0.03em; }
-.grid-head .primary { height: 40px; padding: 0 18px; border-radius: 999px; border: 0; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(223px, 1fr)); gap: 28px 20px; padding: 0 28px 60px; justify-items: center; }
-.grid figure { margin: 0; }
-.grid figure > div { border-radius: 18px; overflow: hidden; }
-.grid figcaption { display: flex; align-items: center; justify-content: space-between; padding: 10px 2px 0; font-size: 13px; opacity: 0.85; }
-.grid figcaption button { border: 1px solid rgba(255, 255, 255, 0.2); background: none; border-radius: 999px; padding: 4px 12px; font-size: 12px; }
-
 /* ---------------------------------------------------------------- cards */
 
 .card {
@@ -367,13 +331,4 @@ button { cursor: pointer; }
   .fan-card { scale: 0.54; }
   .sub { font-size: 16px; }
   .how { padding: 0 16px 30px; }
-  .story-bar .logo { display: none; }
-  .controls { margin: 0; width: 100%; justify-content: space-between; }
-  .controls .ghost { display: none; }
-  .stage { padding: 0 8px 10px; }
-  .nav { display: none; }
-  .frame { border-radius: 20px; }
-  .toolbar .count { font-size: 11px; }
-  .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); padding: 0 12px 40px; gap: 18px 10px; }
-  .grid-head { flex-direction: column; align-items: flex-start; gap: 10px; padding: 6px 14px 14px; }
 }
