@@ -158,7 +158,7 @@ function Lanes({ rows, group, day, onDay }: { rows: DayRow[]; group: Group | nul
     onDay(rows[i].date);
   };
   const key = (e: KeyboardEvent) => {
-    const d = { ArrowRight: 1, ArrowLeft: -1, PageDown: 7, PageUp: -7, Home: -1e6, End: 1e6 }[e.key];
+    const d = ({ ArrowRight: 1, ArrowLeft: -1, PageDown: 7, PageUp: -7, Home: -1e6, End: 1e6 } as Record<string, number>)[e.key];
     if (!d) return;
     e.preventDefault();
     onDay(rows[Math.max(0, Math.min(rows.length - 1, di + d))].date);
@@ -221,7 +221,7 @@ function Dots({ title, values, top, h, x, step, right, unit, di }: { title: stri
   return (
     <g>
       <text x={0} y={top - 12} className="lane-title">{title}</text>
-      {[lo, mid, hi].map((v) => <g key={v}><line x1={0} x2={right} y1={y(v)} y2={y(v)} className="grid-line" /><text x={right + 8} y={y(v) + 4}>{v} {unit}</text></g>)}
+      {[lo, mid, hi].map((v, idx) => <g key={idx}><line x1={0} x2={right} y1={y(v)} y2={y(v)} className="grid-line" /><text x={right + 8} y={y(v) + 4}>{v} {unit}</text></g>)}
       {values.map((v, i) => v !== undefined && <circle key={i} cx={x(i) + step / 2} cy={y(v)} r={1.4} className="faint" />)}
       <path d={d} className="avg" />
       {cur !== undefined && <circle cx={x(di) + step / 2} cy={y(cur)} r={4} className="cur-dot" />}
@@ -279,7 +279,7 @@ function TrendChart({ acts, group, top, onDay }: { acts: Activity[]; group: Grou
       <div className="trend-plot" ref={ref}>
         {outer > 0 && (
           <svg width={W} height={H} onPointerMove={(e) => setHover(near(e))} onPointerLeave={() => setHover(null)} onClick={(e) => { const i = near(e as unknown as PointerEvent<SVGSVGElement>); if (i !== null) onDay(isoDay(t.points[i].a.start)); }} role="img" aria-label={`${title}. Every session is listed in the log below.`}>
-            {[lo, median(vs), hi].map((v) => <g key={v}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} className="grid-line" /><text x={plot + 8} y={y(v) + 4}>{show(v, m, g)}</text></g>)}
+            {[lo, median(vs), hi].map((v, idx) => <g key={idx}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} className="grid-line" /><text x={plot + 8} y={y(v) + 4}>{show(v, m, g)}</text></g>)}
             {t.points.map((p, i) => <circle key={p.a.start} cx={x(p.a.start)} cy={y(p.v)} r={i === hover ? 6.5 : 4} fill={GROUP_COLOR[g]} opacity={hover !== null && i !== hover ? 0.38 : 1} className="dot" />)}
             {[[first, t.early], [last, t.late]].map(([ps, v], i) => {
               const seg = ps as typeof first;

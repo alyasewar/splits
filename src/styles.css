@@ -211,7 +211,7 @@ button { cursor: pointer; }
   filter: brightness(0.96);
 }
 
-.deck-nav { display: flex; align-items: center; gap: 8px; }
+.deck-nav { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; max-width: 100%; }
 .deck-arrow {
   width: 38px;
   height: 38px;

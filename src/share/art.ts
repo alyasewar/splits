@@ -210,7 +210,7 @@ export const watchArc = (a: Activity): Ring => (p, x, y, r, hole) => {
 
 /** Two numbers to set side by side, as two ladders. */
 export const ladders = (f: Finding): Art => (p, b) => {
-  const most = Math.max(f.a.v, f.b.v), low = Math.min(f.a.v, f.b.v), floor = low > most * 0.6 ? low - (most - low) * 1.6 : 0, n = Math.max(16, Math.round((b.h - 170) / 19)), w = (b.w - 50) / 2, gap = (b.h - 170) / n;
+  const most = Math.max(f.a.v, f.b.v), low = Math.min(f.a.v, f.b.v), floor = low > most * 0.6 ? low - (most - low) * 1.6 : 0, span = Math.max(48, b.h - 170), n = Math.max(8, Math.round(span / 19)), w = (b.w - 50) / 2, gap = span / n;
   [f.a, f.b].forEach((s, i) => {
     const x = b.x + i * (w + 50), lit = Math.round(n * Math.max(0.06, (s.v - floor) / (most - floor)) * 0.96), color = i ? p.s.ink : p.s.accent;
     for (let k = 0; k < n; k++) { const on = k < lit, y = b.y + b.h - 66 - k * gap, skew = Math.sin(k * 0.5 + i * 2) * 10; p.line(x + 8, y + skew * 0.3, x + w - 8, y - skew * 0.3, on ? gap * 0.5 : 2.5, on ? color : p.s.ink, on ? 0.45 + 0.55 * (k / lit) : 0.35); }
@@ -225,7 +225,7 @@ export const versusRing = (f: Finding): Ring => (p, x, y, r, hole) => {
 /** A route, coloured by height, with a mark at every fifth of the way. */
 export const trail = (points: Route['points'], distanceM: number): Art => (p, b) => {
   const q = flat(points), xs = q.map((v) => v[0]), ys = q.map((v) => v[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0 || 1, h = Math.max(...ys) - y0 || 1, e = points.map((v) => v[2]).filter((v) => !Number.isNaN(v));
-  const tall = e.length > points.length * 0.8, foot = tall ? Math.min(190, b.h * 0.22) : 0, B = { x: b.x + 34, y: b.y + 34, w: b.w - 68, h: b.h - foot - 130 }, k = Math.min(B.w / w, B.h / h), ox = B.x + (B.w - w * k) / 2, oy = B.y + (B.h - h * k) / 2, pts = q.map(([x, y]): [number, number] => [ox + (x - x0) * k, oy + (y - y0) * k]);
+  const tall = e.length > points.length * 0.8 && b.h > 220, foot = tall ? Math.min(190, b.h * 0.22) : 0, padY = b.h < 220 ? 16 : 34, B = { x: b.x + 34, y: b.y + padY, w: Math.max(40, b.w - 68), h: Math.max(40, b.h - foot - (b.h < 220 ? padY * 2 : 130)) }, k = Math.min(B.w / w, B.h / h), ox = B.x + (B.w - w * k) / 2, oy = B.y + (B.h - h * k) / 2, pts = q.map(([x, y]): [number, number] => [ox + (x - x0) * k, oy + (y - y0) * k]);
   // contour lines: the route's own outline, spreading out like ground round a hill
   p.c.save(); const cx = pts.reduce((s, v) => s + v[0], 0) / pts.length, cy = pts.reduce((s, v) => s + v[1], 0) / pts.length; p.c.beginPath(); p.c.rect(b.x - 100, b.y - 200, b.w + 200, b.h + 240); p.c.clip();
   const far = Array.from({ length: 72 }, (_, i) => { const a = (i / 72) * TAU; let best = 0; for (const [x, y] of pts) { const dx = x - cx, dy = y - cy, along = dx * Math.cos(a) + dy * Math.sin(a); best = Math.max(best, along); } return best; });

@@ -65,9 +65,9 @@ The rest cover time of day, weekdays, sports, streak, heartbeats, sleep, steps, 
 Each picture can be changed:
 
 - **Layout:** dial, poster, tiles or journal.
-- **Typeface:** six, all open licence. Each layout starts with its own.
+- **Typeface:** eight, all open licence (Uncut Sans, Ribes, Allo Round, Maple Mono, Basteleur, Feroniapi, BackOut and Anthony). Each layout starts with its own.
 - **Colour and paper:** eleven styles from one small WebGL shader: grainy gradients, flowing colour, watercolour on paper, and two-ink riso print. Where words sit on a bright part, just enough of the dark or paper colour is laid under them to read clearly.
-- **Shape and size:** full, rounded, arch or dip; story 1080×1920, portrait 1080×1350, square 1080×1080, wide 1920×1080.
+- **Shape and size:** full, rounded, arch, dip or circle; story 1080×1920, portrait 1080×1350, square 1080×1080, wide 1920×1080.
 - **Your photo** behind it, and **your name** on it.
 
 Save one, save them all as a ZIP, or send one straight from your phone. **Sticker** saves it with a clear background, to put over a photo. **Background only** saves the texture without words. The eleven textures are also in [`backgrounds/`](backgrounds) to reuse as you like.
@@ -109,6 +109,6 @@ src/share/            The Share window
 src/App.tsx           Landing page and the two views
 ```
 
-Built with React, TypeScript and Vite. ZIP reading and writing by fflate. Typefaces: 0xA000, BackOut, Gulax, Lineal, Terminal Grotesque and Uncut Sans, all SIL Open Font License; credits in [`src/fonts/OFL.txt`](src/fonts/OFL.txt). Land outlines from Natural Earth.
+Built with React, TypeScript and Vite. ZIP reading and writing by fflate. Typefaces: Uncut Sans, Ribes, Allo Round, Maple Mono, Basteleur, Feroniapi, BackOut and Anthony, all open licence; full SIL OFL 1.1 licence and credits in [`src/fonts/OFL.txt`](src/fonts/OFL.txt). Land outlines from Natural Earth.
 
 Not made by or affiliated with Garmin.
