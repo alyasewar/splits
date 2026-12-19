@@ -1,0 +1,9 @@
+/* Open-licence typefaces (SIL OFL 1.1 / GPL+OFL). Credits are in OFL.txt. */
+@font-face { font-family: 'Uncut Sans'; src: url('./UncutSans.woff2') format('woff2'); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: 'Ribes'; src: url('./Ribes.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Allo Round'; src: url('./AlloRound.woff2') format('woff2'); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: 'Maple Mono'; src: url('./MapleMono.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: 'Basteleur'; src: url('./Basteleur.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: 'Feroniapi'; src: url('./Feroniapi.woff2') format('woff2'); font-weight: 400 600; font-style: italic; font-display: swap; }
+@font-face { font-family: 'BackOut'; src: url('./BackOut.woff2') format('woff2'); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: 'Anthony'; src: url('./Anthony.woff2') format('woff2'); font-weight: 400 600; font-display: swap; }
