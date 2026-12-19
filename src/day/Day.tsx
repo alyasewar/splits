@@ -1,27 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { DOW, hm, MONTHS, pace, SPORT_LABEL } from '../lib/wrap';
 import { groupOf, median, type DayRow } from '../lib/year';
-import { rangeOf, streakAt, usualBefore, weekOf, type Usual } from '../lib/day';
+import { daySentence, dur, nf } from '../lib/say';
+import { readingFor } from '../lib/insight';
+import { rangeOf, streakAt, usualBefore, weekOf } from '../lib/day';
 import { DayDial, GaugeFace, INK, MiniDial, SleepFace, StepsFace, WeekFace } from './Dials';
 import './day.css';
-
-const nf = (n: number, d = 0) => n.toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
-const dur = (s: number) => (s < 3600 ? `${Math.round(s / 60)} min` : hm(s / 3600));
-const VERB: Record<string, string> = { run: 'ran', ride: 'rode', walk: 'walked', hike: 'hiked', swim: 'swam' };
-const DOING: Record<string, string> = { strength: 'lifted', yoga: 'did yoga', other: 'trained' };
-
-/** The day in a sentence: how you slept against your usual, then what you did. */
-export function daySentence(d: DayRow, u: Usual) {
-  const out: string[] = [];
-  if (d.sleepH !== undefined) {
-    const diff = u.sleepH !== undefined ? Math.round((d.sleepH - u.sleepH) * 60) : 0;
-    out.push(`You slept ${hm(d.sleepH)}${u.sleepH === undefined ? '' : Math.abs(diff) < 10 ? ', about your usual' : `, ${Math.abs(diff)} minutes ${diff > 0 ? 'more' : 'less'} than usual`}`);
-  }
-  const did = d.acts.map((a) => (a.distanceM > 500 && VERB[a.sport] ? `${VERB[a.sport]} ${nf(a.distanceM / 1000, 1)} km` : `${VERB[a.sport] ?? DOING[a.sport] ?? 'trained'} for ${dur(a.durationS)}`));
-  if (did.length) out.push(`${out.length ? 'then ' : 'You '}${did.length > 1 ? `${did.slice(0, -1).join(', ')} and ${did.at(-1)}` : did[0]}`);
-  else if (d.steps) out.push(out.length ? 'and took the day off' : 'You took the day off');
-  return out.length ? `${out.join(', ')}.` : 'Nothing was recorded on this day.';
-}
 
 const Versus = ({ v, usual, unit, flat }: { v: number; usual?: number; unit: string; flat: number }) => {
   if (usual === undefined) return <>Not enough days yet to know your usual.</>;
@@ -32,6 +16,7 @@ const Versus = ({ v, usual, unit, flat }: { v: number; usual?: number; unit: str
 export function Day({ rows, index, onIndex }: { rows: DayRow[]; index: number; onIndex: (i: number) => void }) {
   const day = rows[index];
   const usual = useMemo(() => usualBefore(rows, index), [rows, index]);
+  const reading = useMemo(() => readingFor(rows, index), [rows, index]);
   const week = weekOf(rows, index), streak = streakAt(rows, index);
   const d = new Date(day.t);
   const rhr = rangeOf(rows, index, (r) => r.rhr), batt = rangeOf(rows, index, (r) => r.battery);
@@ -88,11 +73,19 @@ export function Day({ rows, index, onIndex }: { rows: DayRow[]; index: number; o
             </ul>
           )}
           <ul className="key">
-            <li style={{ ['--c' as string]: INK.heart }}>moving</li><li style={{ ['--c' as string]: INK.steps }}>steps</li><li style={{ ['--c' as string]: INK.sleep }}>sleep</li>
+            {([['Moving', INK.heart, day.minutes, usual.minutes ?? 45, dur(day.minutes * 60)], ['Steps', INK.steps, day.steps, usual.steps, nf(day.steps ?? 0)], ['Sleep', INK.sleep, day.sleepH, usual.sleepH, hm(day.sleepH ?? 0)]] as const).map(([k, c, v, of, show]) => v !== undefined && (
+              <li key={k} style={{ ['--c' as string]: c }}><span>{k}</span><b>{show}</b>{of !== undefined && <small>{Math.round((v / of) * 100)}% of usual</small>}</li>
+            ))}
           </ul>
-          <p className="quiet">A full ring is your usual day. A white line means you went past it.</p>
         </div>
       </section>
+
+      {reading && (
+        <section className={`today ${reading.level}`}>
+          <div><h2>{reading.title}</h2><p>{reading.advice}</p></div>
+          <ul>{reading.signals.map((x) => <li key={x.text} className={x.good ? '' : 'off'}>{x.text}</li>)}</ul>
+        </section>
+      )}
 
       <section className="faces" aria-label="Measurements">
         {day.sleep && day.sleepH !== undefined && <SleepFace day={day} note={<span className="stages">{([['deep', '#5b45d6'], ['REM', '#c9b8ff'], ['light', '#9887ef'], ['awake', '#ff9f7a']] as const).map(([k, c]) => <span key={k}><i style={{ background: c }} />{k}</span>)}</span>} />}
@@ -106,8 +99,8 @@ export function Day({ rows, index, onIndex }: { rows: DayRow[]; index: number; o
       <section className="lately">
         <div>
           <h2>{streak > 1 ? `${streak} active days in a row` : 'The last eight weeks'}</h2>
-          <p className="quiet">Each pill is a day, each column a week. Darker means longer. Pick one to open it.</p>
-          <Pills rows={eight} current={day.date} onPick={(date) => onIndex(rows.findIndex((r) => r.date === date))} />
+          <p className="quiet">A bigger disc means you moved for longer. A dot beside the total marks a week past 150 minutes.</p>
+          <Weeks rows={eight} current={day.date} onPick={(date) => onIndex(rows.findIndex((r) => r.date === date))} />
         </div>
         <ThisWeek rows={rows} index={index} />
       </section>
@@ -115,14 +108,28 @@ export function Day({ rows, index, onIndex }: { rows: DayRow[]; index: number; o
   );
 }
 
-function Pills({ rows, current, onPick }: { rows: DayRow[]; current: string; onPick: (date: string) => void }) {
-  const lead = (new Date(rows[0].t).getUTCDay() + 6) % 7;
-  const level = (m: number) => (m === 0 ? 0 : m < 35 ? 1 : m < 60 ? 2 : m < 100 ? 3 : 4);
+/** Eight weeks, newest first: a disc for each day, as big as the time you moved, and the week's total. */
+function Weeks({ rows, current, onPick }: { rows: DayRow[]; current: string; onPick: (date: string) => void }) {
+  const lead = (new Date(rows[0].t).getUTCDay() + 6) % 7, cells: Array<DayRow | null> = [...Array.from({ length: lead }, () => null), ...rows];
+  const weeks = Array.from({ length: Math.ceil(cells.length / 7) }, (_, i) => cells.slice(i * 7, i * 7 + 7)).reverse();
+  const label = (r: DayRow) => `${new Date(r.t).getUTCDate()} ${MONTHS[new Date(r.t).getUTCMonth()]}, ${r.minutes ? dur(r.minutes * 60) : 'rest'}`;
   return (
-    <div className="pills">
-      {DOW.map((n) => <span key={n}>{n.slice(0, 2)}</span>)}
-      {Array.from({ length: lead }, (_, i) => <i key={i} />)}
-      {rows.map((r) => <button key={r.date} className={`l${level(r.minutes)}`} aria-current={r.date === current ? 'date' : undefined} onClick={() => onPick(r.date)} title={`${new Date(r.t).getUTCDate()} ${MONTHS[new Date(r.t).getUTCMonth()]}: ${r.minutes ? dur(r.minutes * 60) : 'rest'}`} aria-label={`${new Date(r.t).getUTCDate()} ${MONTHS[new Date(r.t).getUTCMonth()]}, ${r.minutes ? dur(r.minutes * 60) : 'rest'}`} />)}
+    <div className="weeks">
+      <div className="wk head"><span />{DOW.map((n) => <span key={n}>{n[0]}</span>)}<span>Total</span></div>
+      {weeks.map((wk, k) => {
+        const total = wk.reduce((a, r) => a + (r?.minutes ?? 0), 0), first = wk.find(Boolean)!;
+        return (
+          <div className="wk" key={first.date}>
+            <span>{k === 0 ? 'This week' : `${new Date(first.t).getUTCDate()} ${MONTHS[new Date(first.t).getUTCMonth()].slice(0, 3)}`}</span>
+            {Array.from({ length: 7 }, (_, i) => {
+              const r = wk[i]; if (!r) return <i key={i} />;
+              const g = [...r.acts].sort((a, b) => b.durationS - a.durationS)[0];
+              return <button key={i} aria-current={r.date === current ? 'date' : undefined} aria-label={label(r)} title={label(r)} onClick={() => onPick(r.date)}><em style={g ? { width: `${34 + 66 * Math.sqrt(Math.min(1, r.minutes / 120))}%`, background: INK[groupOf(g.sport)] } : undefined} /></button>;
+            })}
+            <b className={total >= 150 ? 'hit' : ''}>{total ? hm(total / 60).replace(/^0h /, '') : 'Rest'}</b>
+          </div>
+        );
+      })}
     </div>
   );
 }

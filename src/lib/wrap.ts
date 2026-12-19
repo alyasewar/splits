@@ -11,10 +11,6 @@ export const SPORT_LABEL: Record<Sport, string> = {
   run: 'Running', ride: 'Cycling', walk: 'Walking', hike: 'Hiking', swim: 'Swimming',
   strength: 'Strength', yoga: 'Yoga & mobility', other: 'Other',
 };
-export const SPORT_COLOR: Record<Sport, string> = {
-  run: '#ff6b3d', ride: '#3d7bff', walk: '#ffc93d', hike: '#5bbf6a', swim: '#3dd6e0',
-  strength: '#b46bff', yoga: '#ff8fc8', other: '#9aa0a8',
-};
 
 const DAY = 86400000;
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -38,7 +34,6 @@ export function periodsFor(data: Dataset): Period[] {
 }
 
 export type Pattern = { title: string; detail: string; n: string };
-export type Advice = { title: string; detail: string; basis: string };
 
 export type Wrap = ReturnType<typeof wrap>;
 
@@ -158,7 +153,6 @@ export function wrap(data: Dataset, p: Period) {
     stepMonths,
     steps: { total: steps, days: stepDays.length, avg: steps / Math.max(1, stepDays.length), best: bestStepDay, tenK: stepDays.filter((d) => (d.steps ?? 0) >= 10000).length },
     patterns: patterns(data, acts, days),
-    advice: [] as Advice[],
   };
 }
 
@@ -237,31 +231,8 @@ function patterns(data: Dataset, acts: Activity[], days: Dataset['days']): Patte
   return out;
 }
 
-/** Gentle suggestions, each tied to a published guideline or to your own numbers. */
-export function adviceFor(w: Wrap): Advice[] {
-  const out: Advice[] = [];
-  const mpw = w.minutesPerWeek;
-  if (w.count) {
-    if (mpw < 150) out.push({ title: `Aim for 150 minutes a week`, detail: `You averaged ${Math.round(mpw)}. Another ${Math.round(150 - mpw)} minutes a week, about two brisk walks, gets you there.`, basis: 'WHO 2020 physical activity guidelines: 150–300 min moderate a week' });
-    else if (mpw <= 300) out.push({ title: `You're inside the healthy range`, detail: `${Math.round(mpw)} minutes a week sits within the 150–300 recommended for adults. Keep the rhythm.`, basis: 'WHO 2020 physical activity guidelines' });
-    else out.push({ title: `Plenty of volume: protect recovery`, detail: `${Math.round(mpw)} minutes a week is well past the guideline. Easy days and a full rest day keep it sustainable.`, basis: 'WHO 2020 guidelines; general training practice' });
-  }
-  const strength = w.sports.find((s) => s.sport === 'strength');
-  const strengthPerWeek = (strength?.count ?? 0) / Math.max(1, w.weeks);
-  if (w.count && strengthPerWeek < 2) out.push({ title: `Add a second strength day`, detail: `You did ${strengthPerWeek < 0.1 ? 'almost no' : `about ${strengthPerWeek.toFixed(1)}`} strength session${strengthPerWeek >= 0.95 && strengthPerWeek < 1.05 ? '' : 's'} a week. Two a week is the recommendation, at any level.`, basis: 'WHO 2020: muscle-strengthening on 2 or more days a week' });
-  if (w.sleep.nights >= 14) {
-    if (w.sleep.avg < 7) out.push({ title: `Find twenty more minutes of sleep`, detail: `You averaged ${hm(w.sleep.avg)} asleep. Adults do best with 7 hours or more, and an earlier, steadier bedtime is the easiest lever.`, basis: 'AASM / Sleep Research Society consensus: 7+ hours for adults' });
-    if (w.sleep.bedSd > 50) out.push({ title: `Keep your bedtime steadier`, detail: `Your bedtime swung by about ${Math.round(w.sleep.bedSd)} minutes either way. A regular schedule tends to mean better sleep.`, basis: 'Sleep regularity research; your own bedtimes' });
-  }
-  if (w.count >= 20) {
-    const quiet = DOW[w.quietDow];
-    out.push({ title: `${quiet}s are your open slot`, detail: `Only ${w.dowCount[w.quietDow]} sessions landed on a ${quiet} all ${w.period.key === 'last12' ? 'year' : w.period.label}. If you want more, that's where it fits.`, basis: 'Your own calendar' });
-  }
-  return out.slice(0, 4);
-}
-
 // ---------------------------------------------------------------------------
-// Fun comparisons.
+// Words for numbers.
 
 export const DOW = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -274,21 +245,3 @@ export function dateLabel(ms: number | string) {
   const d = new Date(typeof ms === 'string' ? Date.parse(ms) : ms);
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)}`;
 }
-
-/** Distance in things people know. */
-export function distanceFacts(km: number) {
-  return [
-    { n: km / 42.195, unit: 'marathons' },
-    { n: (km * 1000) / 400, unit: 'laps of a running track' },
-    { n: km / 40075 * 100, unit: '% of the way round the Earth' },
-  ];
-}
-
-/** Calories, as a plate of food. Typical portions, rounded. */
-export const FOODS = [
-  { emoji: '🍕', name: 'slices of pizza', kcal: 285 },
-  { emoji: '🍔', name: 'burgers', kcal: 540 },
-  { emoji: '🍩', name: 'doughnuts', kcal: 260 },
-  { emoji: '🍌', name: 'bananas', kcal: 105 },
-  { emoji: '🧋', name: 'bubble teas', kcal: 350 },
-];

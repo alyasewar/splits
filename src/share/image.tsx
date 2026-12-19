@@ -1,28 +1,58 @@
-import type { ReactNode } from 'react';
-import { toBlob } from 'html-to-image';
+import { useEffect, useRef, useState } from 'react';
+import { drawPoster, fontsReady, type Look, type Poster, type Source } from './posters';
+import { paintBackground, type Scheme } from './shader';
 
-export const W = 360, H = 640;
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function Scaled({ scale, children }: { scale: number; children: ReactNode }) {
-  return (
-    <div className="scaled" style={{ width: W * scale, height: H * scale }}>
-      <div style={{ transform: `scale(${scale})`, transformOrigin: '0 0', width: W, height: H }}>{children}</div>
-    </div>
-  );
+/** Calls `draw` with a slow clock while the canvas is on screen; once only if motion is turned off. */
+function useDrift(ref: React.RefObject<HTMLCanvasElement | null>, live: boolean, draw: (el: HTMLCanvasElement, time: number) => void) {
+  const latest = useRef(draw); latest.current = draw;
+  const clock = useRef(0);
+  useEffect(() => { if (ref.current) latest.current(ref.current, clock.current); });
+  useEffect(() => {
+    const el = ref.current;
+    if (!live || !el || still()) return;
+    let raf = 0, last = 0, seen = true;
+    const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; }); io.observe(el);
+    const tick = (t: number) => { raf = requestAnimationFrame(tick); if (!seen || t - last < 66) return; clock.current += last ? Math.min(0.1, (t - last) / 1000) : 0; last = t; latest.current(el, clock.current); };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); io.disconnect(); };
+  }, [live, ref]);
 }
 
-// The image is drawn from a copy, and text inside an SVG loses its stylesheet there. Write it on the element first.
-function holdSvgText(node: HTMLElement) {
-  for (const t of node.querySelectorAll<SVGElement>('svg text')) {
-    const c = getComputedStyle(t);
-    for (const k of ['fill', 'font-family', 'font-size', 'font-weight', 'letter-spacing', 'font-variant-numeric']) t.style.setProperty(k, c.getPropertyValue(k));
-  }
+export function useFonts() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => { fontsReady().then(() => setReady(true), () => setReady(true)); }, []);
+  return ready;
 }
 
-export async function cardBlob(node: HTMLElement) {
-  holdSvgText(node);
-  const blob = await toBlob(node, { pixelRatio: 3, cacheBust: true, width: W, height: H });
-  if (!blob) throw new Error('Could not draw the card');
+export function PosterView({ poster, src, look, width, live = false }: { poster: Poster; src: Source; look: Look; width: number; live?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null), ready = useFonts(), height = (width * look.format.h) / look.format.w, d = Math.min(2, window.devicePixelRatio || 1);
+  useDrift(ref, live, (el, time) => {
+    const w = Math.round(width * d), h = Math.round(height * d);
+    if (el.width !== w || el.height !== h) { el.width = w; el.height = h; }
+    if (ready) drawPoster(el, poster, src, look, time);
+  });
+  return <canvas ref={ref} style={{ width, height, display: 'block' }} role="img" aria-label={(() => { const t = poster.make(src, look.unit); return `${t.label} ${t.big} ${t.after ?? ''}. ${t.say}`; })()} />;
+}
+
+/** The same shader, behind part of a page. */
+export function Backdrop({ scheme, seed = 2 }: { scheme: Scheme; seed?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useDrift(ref, true, (el, time) => {
+    const w = el.clientWidth, h = el.clientHeight; if (!w) return;
+    if (el.width !== w || el.height !== h) { el.width = w; el.height = h; }
+    paintBackground(el.getContext('2d')!, scheme, 0, 0, w, h, seed, time);
+  });
+  return <canvas ref={ref} className="backdrop" aria-hidden />;
+}
+
+export async function posterBlob(poster: Poster, src: Source, look: Look) {
+  await fontsReady();
+  const el = document.createElement('canvas'); el.width = look.format.w; el.height = look.format.h;
+  drawPoster(el, poster, src, look);
+  const blob = await new Promise<Blob | null>((done) => el.toBlob(done, 'image/png'));
+  if (!blob) throw new Error('Could not draw the image');
   return blob;
 }
 

@@ -41,9 +41,14 @@ export function DayDial({ day, usual }: { day: DayRow; usual: Usual }) {
     <svg viewBox="0 0 500 500" className="dial-svg" role="img" aria-label={`24-hour dial: ${label || 'nothing recorded'}`}>
       <defs>
         <radialGradient id={`${id}f`} cx="50%" cy="38%" r="70%"><stop offset="0" stopColor="#1b1b20" /><stop offset="1" stopColor="#060607" /></radialGradient>
+        <radialGradient id={`${id}b`} cx="50%" cy="50%" r="50%"><stop offset="0.5" stopColor="#ff5a1f" stopOpacity="0" /><stop offset="1" stopColor="#ff5a1f" stopOpacity="0.3" /></radialGradient>
+        <filter id={`${id}g`} x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" /><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0.9 0 0 0 -0.32" /><feComposite in2="SourceGraphic" operator="in" /></filter>
+        <filter id={`${id}l`} x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="5" /></filter>
         {s && sweep > 60 && <path id={`${id}s`} d={arc(C, 180.5, a0 + 5, a0 + sweep)} />}
       </defs>
       <circle cx={C} cy={C} r="249" fill={`url(#${id}f)`} />
+      <circle cx={C} cy={C} r="249" fill={`url(#${id}b)`} />
+      <circle cx={C} cy={C} r="249" fill="#fff" filter={`url(#${id}g)`} opacity="0.3" />
       {Array.from({ length: 96 }, (_, i) => {
         const hour = i % 4 === 0, deg = i * 3.75, [x0, y0] = at(C, 241, deg), [x1, y1] = at(C, hour ? 229 : 235, deg);
         return <line key={i} x1={x0} y1={y0} x2={x1} y2={y1} stroke="#fff" strokeOpacity={hour ? 0.75 : 0.25} strokeWidth={hour ? 2 : 1} />;
@@ -54,18 +59,19 @@ export function DayDial({ day, usual }: { day: DayRow; usual: Usual }) {
       {s && sweep > 60 && <text className="on-arc"><textPath href={`#${id}s`}>asleep {hm(day.sleepH ?? 0)}</textPath></text>}
       {day.acts.map((a) => { const g = groupOf(a.sport), from = clockAngle(a.start); return <Arc key={`${a.start}${a.sport}`} c={C} r={185} from={from} to={from + Math.max(1.5, (a.durationS / 86400) * 360)} w={24} color={INK[g]} />; })}
       {rings.map((r, i) => {
-        const R = 152 - i * 19, share = r.v && r.of ? r.v / r.of : 0;
+        const R = 152 - i * 19, share = r.v && r.of ? r.v / r.of : 0, [hx, hy] = at(C, R, Math.min(1, share) * 360);
         return (
           <g key={r.color}>
             <circle cx={C} cy={C} r={R} fill="none" stroke={r.color} strokeOpacity="0.18" strokeWidth="13" />
             {share > 0.01 && <Arc c={C} r={R} from={0} to={Math.min(1, share) * 360} w={13} color={r.color} />}
+            {share > 0.01 && <><circle cx={hx} cy={hy} r="9" fill={r.color} filter={`url(#${id}l)`} /><circle cx={hx} cy={hy} r="3.6" fill="#fff" /></>}
             {share > 1.02 && <Arc c={C} r={R} from={0} to={Math.min(0.99, share - 1) * 360} w={4} color="#fff" opacity={0.85} />}
           </g>
         );
       })}
-      <text x={C} y={C - 4} className="mid" textAnchor="middle">{day.minutes ? (day.minutes >= 60 ? hm(day.minutes / 60).replace('h 0', 'h ').replace(/h /, ':').replace('m', '').replace(/:(\d)$/, ':0$1') : Math.round(day.minutes)) : 'Rest'}</text>
-      <text x={C} y={C + 24} className="mid-sub" textAnchor="middle">{day.minutes ? (day.minutes >= 60 ? 'hours moving' : 'minutes moving') : 'day'}</text>
-      {day.rhr && <text x={C} y={C + 52} className="mid-heart" textAnchor="middle">♥ {Math.round(day.rhr)}</text>}
+      <text x={C} y={C + 12} className="mid" textAnchor="middle">{day.minutes ? (day.minutes >= 60 ? hm(day.minutes / 60).replace('h 0', 'h ').replace(/h /, ':').replace('m', '').replace(/:(\d)$/, ':0$1') : Math.round(day.minutes)) : 'Rest'}</text>
+      <text x={C} y={C + 36} className="mid-sub" textAnchor="middle">{day.minutes ? (day.minutes >= 60 ? 'hours moving' : 'minutes moving') : 'day'}</text>
+      {day.rhr && <text x={C} y={C + 64} className="mid-heart" textAnchor="middle">♥ {Math.round(day.rhr)}</text>}
     </svg>
   );
 }
@@ -76,9 +82,9 @@ function Face({ name, color, value, unit, note, children }: { name: string; colo
       <svg viewBox="0 0 220 220" className="dial-svg" role="img" aria-label={`${name}: ${value} ${unit ?? ''}`}>
         <circle cx="110" cy="110" r="110" fill="#0a0a0c" />
         {children}
-        <text x="110" y="84" className="f-name" fill={color} textAnchor="middle">{name}</text>
-        <text x="110" y="122" className={`f-val${value.length > 5 ? ' long' : ''}`} textAnchor="middle">{value}</text>
-        {unit && <text x="110" y="142" className="f-unit" textAnchor="middle">{unit}</text>}
+        <text x="110" y="76" className="f-name" fill={color} textAnchor="middle">{name}</text>
+        <text x="110" y="127" className={`f-val${value.length > 5 ? ' long' : ''}`} textAnchor="middle">{value}</text>
+        {unit && <text x="110" y="149" className="f-unit" textAnchor="middle">{unit}</text>}
       </svg>
       <figcaption>{note}</figcaption>
     </figure>
