@@ -69,7 +69,7 @@
 .stages span { white-space: nowrap; }
 .f-name { font-size: 16px; font-weight: 600; }
 .f-val { fill: #fff; font: 700 34px/1 var(--tall); letter-spacing: -0.025em; }
-.f-val.long { font-size: 48px; }
+.f-val.long { font-size: 27px; }
 .f-unit, .f-end { fill: #a3a3ab; font-size: 14.500px; }
 .f-day { fill: #c9c9cf; font-size: 14px; font-weight: 600; }
 .f-day.now { fill: #fff; text-decoration: underline; text-underline-offset: 2px; }

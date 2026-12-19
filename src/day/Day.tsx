@@ -38,7 +38,7 @@ export function Day({ rows, index, onIndex }: { rows: DayRow[]; index: number; o
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && e.target.closest('input, select, dialog')) return;
-      const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      const by = ({ ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[e.key];
       if (by) { e.preventDefault(); onIndex(Math.max(0, Math.min(rows.length - 1, index + by))); }
     };
     window.addEventListener('keydown', k);

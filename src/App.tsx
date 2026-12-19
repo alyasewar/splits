@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { readFiles } from './lib/ingest';
 import { sampleYear } from './lib/sample';
 import { periodsFor, wrap, type Period } from './lib/wrap';
@@ -10,7 +10,7 @@ import { Day } from './day/Day';
 import { findings } from './lib/insight';
 import { dayRows } from './lib/year';
 import { PosterView } from './share/image';
-import { FACES, FORMATS, POSTERS, type Face, type LayoutId, type Source } from './share/posters';
+import { FACES, FORMATS, POSTERS, type Face, type LayoutId, type Look, type Poster, type Source } from './share/posters';
 import { SCHEMES } from './share/shader';
 import { Share } from './share/Share';
 
@@ -123,27 +123,46 @@ const POSES: Record<number, Pose> = {
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const SLOT_NAME = ['front', 'right', 'back', 'left'] as const;
 
+const DeckPoster = memo(function DeckPoster({ poster, src, look, live }: { poster: Poster; src: Source; look: Look; live: boolean }) {
+  return <PosterView poster={poster} src={src} look={look} width={296} live={live} />;
+});
+
 function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) => void; onSample: (posterId?: string) => void; status: string | null; error: string | null }) {
   const [over, setOver] = useState(false);
   const [active, setActive] = useState(0);
   const [dragX, setDragX] = useState(0);
   const [swiping, setSwiping] = useState(false);
-  const swipe = useRef<{ id: number; x: number; lastX: number; lastT: number; vx: number; moved: number } | null>(null);
+  const swipe = useRef<{ id: number; x: number; lastX: number; lastT: number; vx: number } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const src = useMemo<Source>(() => {
     const d = sampleYear(), p = periodsFor(d)[0], all = allDays(d), rows = dayRows(d, p);
     return { w: wrap(d, p), rows, all, index: Math.max(0, all.map((r) => r.acts.length > 1 && r.sleepH !== undefined).lastIndexOf(true)), found: findings(rows), routes: routesIn(d, p) };
   }, []);
 
-  const pickFace = (id: string): Face | undefined => FACES.find((f) => f.id === id);
-  const N = SHOWCASE.length;
+  const cards = useMemo(() => SHOWCASE.map((c, idx) => ({
+    ...c,
+    poster: POSTERS.find((p) => p.id === c.id)!,
+    look: {
+      scheme: SCHEMES.find((x) => x.id === c.scheme)!,
+      format: FORMATS[0],
+      shape: 'full' as const,
+      seed: idx + 1,
+      words: true,
+      unit: 0,
+      layout: c.layout,
+      face: FACES.find((f) => f.id === c.face) as Face | undefined,
+    },
+  })), []);
+
+  const N = cards.length;
   const step = (dir: number) => setActive((n) => (n + dir + N) % N);
   const progress = Math.max(-1, Math.min(1, dragX / 190));
 
   const onDeckDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('button.left, button.right')) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    swipe.current = { id: e.pointerId, x: e.clientX, lastX: e.clientX, lastT: e.timeStamp, vx: 0, moved: 0 };
+    swipe.current = { id: e.pointerId, x: e.clientX, lastX: e.clientX, lastT: e.timeStamp, vx: 0 };
     setSwiping(true);
   };
   const onDeckMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -153,9 +172,13 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
     s.vx = (e.clientX - s.lastX) / dt;
     s.lastX = e.clientX;
     s.lastT = e.timeStamp;
-    const dx = e.clientX - s.x;
-    s.moved = Math.max(s.moved, Math.abs(dx));
-    setDragX(Math.max(-210, Math.min(210, dx)));
+    setDragX(Math.max(-210, Math.min(210, e.clientX - s.x)));
+  };
+  const onDeckCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!swipe.current || swipe.current.id !== e.pointerId) return;
+    swipe.current = null;
+    setSwiping(false);
+    setDragX(0);
   };
   const onDeckUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const s = swipe.current;
@@ -226,9 +249,9 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
               onPointerDown={onDeckDown}
               onPointerMove={onDeckMove}
               onPointerUp={onDeckUp}
-              onPointerCancel={onDeckUp}
+              onPointerCancel={onDeckCancel}
             >
-              {SHOWCASE.map((c, idx) => {
+              {cards.map((c, idx) => {
                 const rel = (idx - active + N) % N;
                 const slot = SLOT_NAME[rel];
                 const targetRel = progress === 0 ? rel : (rel + (progress < 0 ? N - 1 : 1)) % N;
@@ -243,7 +266,6 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
                   '--b': lerp(A.b, B.b, t),
                   zIndex: t > 0.45 ? B.z : A.z,
                 } as React.CSSProperties;
-                const poster = POSTERS.find((p) => p.id === c.id)!;
                 return (
                   <button
                     key={c.id}
@@ -256,22 +278,7 @@ function Landing({ onFiles, onSample, status, error }: { onFiles: (f: File[]) =>
                     aria-label={rel === 0 ? `${c.label} poster — swipe to switch` : `Switch to ${c.label} poster`}
                     aria-pressed={rel === 0}
                   >
-                    <PosterView
-                      poster={poster}
-                      src={src}
-                      look={{
-                        scheme: SCHEMES.find((x) => x.id === c.scheme)!,
-                        format: FORMATS[0],
-                        shape: 'full',
-                        seed: idx + 1,
-                        words: true,
-                        unit: 0,
-                        layout: c.layout,
-                        face: pickFace(c.face),
-                      }}
-                      width={296}
-                      live={rel === 0 && !swiping}
-                    />
+                    <DeckPoster poster={c.poster} src={src} look={c.look} live={rel === 0 && !swiping} />
                   </button>
                 );
               })}
