@@ -44,7 +44,7 @@ export function sampleYear(year = 2026, until = Date.UTC(2026, 11, 18)): Dataset
     if (dow === 6 && r() < 0.8) plan.push(['run', 5.5 + r() * 1.5]);
     if ([2, 4].includes(dow) && r() < 0.75) plan.push(['strength', 18 + r() * 1.5]);
     if (dow === 0 && r() < 0.65) plan.push(['ride', 6.4 + r() * 2]);
-    if (dow === 0 && r() < 0.25) plan.push(['hike', 7 + r()]);
+    if (dow === 0 && r() < 0.25 && !plan.length) plan.push(['hike', 7 + r()]);
     if (r() < 0.08) plan.push(['yoga', 20 + r() * 2]);
     if (r() < 0.05) plan.push(['swim', 7 + r()]);
     if (r() < 0.09) plan.push(['walk', 18 + r() * 2]);

@@ -1,8 +1,10 @@
 # Splits
 
-**Your year in motion, told in cards.** Drop in your Garmin export and Splits turns it into a story: your distance in marathons, your calories in burgers, the hour you love to move, your longest streak, your sleep, and what tends to go with your better runs. Save any card as a 1080×1920 image to share.
+**Read your Garmin year, one day at a time.** Drop in your Garmin export and Splits lays the whole year on one page: every session, night and resting heart rate on the same timeline, so you can see what a good month looked like and what came before a bad week. Then flip through it as a story, and save any card as a 1080×1920 image to share.
 
 Everything happens in your browser tab. There's no account, no server, no upload and no analytics. Fonts are bundled, so the page makes no requests of its own once it has loaded.
+
+![The Year page: a sentence summing up the year, then a day-by-day chart of sessions, sleep and resting heart rate](docs/year.jpg)
 
 ![Eight Splits cards: cover, sport mix, time of day, streak, energy, sleep, patterns and summary](docs/cards.jpg)
 
@@ -20,6 +22,14 @@ Splits opens the ZIP in memory and reads only what it needs:
 Units are chosen by what makes physical sense. The export stores milliseconds and centimetres, the CSV stores clock times and kilometres or miles. Sleep stored in GMT is moved to local time using the offset between your activities' local and GMT start times.
 
 No export to hand? **See a sample year** uses a made-up athlete, clearly labelled as sample data on every card.
+
+## The Year page
+
+- **Day by day.** Time moving, hours asleep and resting heart rate share one time axis. Move along it, or use the arrow keys, to read any day in full.
+- **Is it changing?** Pace, distance, duration or heart rate for every session, comparing the typical first third of the period with the last third.
+- **When you move.** Sessions by weekday and hour.
+- **The days to remember.** Longest, farthest, quickest, biggest week. Pick one to jump to that day.
+- **Every session.** A sortable log. Choosing a sport filters the timeline, the trend, the hours and the log together.
 
 ## The cards
 
@@ -54,6 +64,7 @@ npm run dev
 ```
 
 ```bash
+npm test        # import formats, units and the Year page's numbers
 npm run build   # type-checks, then builds to dist/
 ```
 
@@ -62,8 +73,10 @@ npm run build   # type-checks, then builds to dist/
 ```text
 src/lib/ingest.ts   Reads the ZIP, JSON and CSV formats; picks units
 src/lib/wrap.ts     Totals, streaks, patterns, advice and fun comparisons
+src/lib/year.ts     Day rows, trends and the weekday-hour grid
 src/lib/sample.ts   The sample year
 src/cards/Cards.tsx The cards
+src/year/Year.tsx   The Year page
 src/App.tsx         Landing, story player, grid, PNG and ZIP export
 ```
 

@@ -252,7 +252,7 @@ export function fromTexts(files: Loose[]): Dataset {
       for (const r of rows) {
         if (looksLikeSleep(r)) sleepRows.push(r);
         else if (looksLikeDay(r)) dayRows.push(r);
-        else if (pick(r, ['Activity Type', 'activityType', 'sport', 'type']) !== undefined) raws.push(rawActivity(r, 'other'));
+        else if (pick(r, ['Activity Type', 'activityType', 'sport', 'type']) !== undefined && !/^sleep$/i.test(String(pick(r, ['Activity Type', 'activityType', 'sport', 'type'])))) raws.push(rawActivity(r, 'other'));
       }
       continue;
     }
